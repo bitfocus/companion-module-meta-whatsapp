@@ -1,8 +1,15 @@
 import { InstanceBase, InstanceStatus, type SomeCompanionConfigField } from '@companion-module/base'
 import { UpdateActions, type ActionsSchema } from './actions.js'
-import { GetConfigFields, type ModuleConfig, type ModuleSecrets } from './config.js'
+import {
+	DEFAULT_REPEAT_WINDOW_SECONDS,
+	GetConfigFields,
+	repeatWindowMs,
+	type ModuleConfig,
+	type ModuleSecrets,
+} from './config.js'
 import { UpdateFeedbacks, type FeedbacksSchema } from './feedbacks.js'
 import { UpdatePresets } from './presets.js'
+import { RepeatGuard } from './repeat-guard.js'
 import { UpgradeScripts } from './upgrades.js'
 import { InitialVariableValues, UpdateVariableDefinitions, type VariablesSchema } from './variables.js'
 import { WhatsAppClient, type ConnectionPhase, type LogLevel, type WhatsAppGroup } from './whatsapp/client.js'
@@ -28,10 +35,16 @@ const PHASE_STATUS: Record<ConnectionPhase, InstanceStatus> = {
 }
 
 export default class ModuleInstance extends InstanceBase<ModuleSchema> {
-	#config: ModuleConfig = { phoneNumber: '', defaultRecipient: '', autoConnect: false }
+	#config: ModuleConfig = {
+		phoneNumber: '',
+		defaultRecipient: '',
+		autoConnect: false,
+		repeatWindowSeconds: DEFAULT_REPEAT_WINDOW_SECONDS,
+	}
 	#client: WhatsAppClient | undefined
 	#messagesSent = 0
 	#groups: WhatsAppGroup[] = []
+	readonly #repeats = new RepeatGuard()
 
 	constructor(internal: unknown) {
 		super(internal)
@@ -116,21 +129,21 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 	}
 
 	async sendMessage(recipient: string, message: string): Promise<void> {
-		await this.#send(recipient, async (client, target) => {
+		await this.#send(recipient, ['text', message], async (client, target) => {
 			await client.sendText(target, message)
 		})
 	}
 
 	/** Sends an image from a URL or a path on the Companion machine. */
 	async sendImage(recipient: string, source: string, caption: string): Promise<void> {
-		await this.#send(recipient, async (client, target) => {
+		await this.#send(recipient, ['image', source, caption], async (client, target) => {
 			await client.sendImage(target, source, caption)
 		})
 	}
 
 	/** Sends a document from a URL or a path on the Companion machine. */
 	async sendDocument(recipient: string, source: string, fileName: string, caption: string): Promise<void> {
-		await this.#send(recipient, async (client, target) => {
+		await this.#send(recipient, ['document', source, fileName, caption], async (client, target) => {
 			await client.sendDocument(target, source, fileName, caption)
 		})
 	}
@@ -141,8 +154,16 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 	 *
 	 * Failures are not re-thrown: a button press that cannot be delivered should
 	 * leave a trace the operator can read, not an unhandled rejection.
+	 *
+	 * @param content What is being sent, as the parts that make it distinct. Two
+	 * sends with the same parts to the same recipient are the same message, which
+	 * is how an accidental second button press is recognised.
 	 */
-	async #send(recipient: string, send: (client: WhatsAppClient, target: string) => Promise<void>): Promise<void> {
+	async #send(
+		recipient: string,
+		content: string[],
+		send: (client: WhatsAppClient, target: string) => Promise<void>,
+	): Promise<void> {
 		const client = this.#requireClient()
 		if (!client) return
 
@@ -152,11 +173,22 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 			return
 		}
 
+		// A separator that cannot occur in any of the parts, so two different
+		// messages cannot produce the same key by running into each other.
+		const key = [target, ...content].join('\u0000')
+		if (this.#repeats.isRepeat(key, repeatWindowMs(this.#config))) {
+			this.log('warn', 'Skipped an identical message sent moments ago. Change the repeat window in the config.')
+			return
+		}
+		this.#repeats.record(key)
+
 		try {
 			await send(client, target)
 			this.#messagesSent += 1
 			this.setVariableValues({ messages_sent: this.#messagesSent, last_error: '' })
 		} catch (error) {
+			// Nothing was delivered, so an immediate retry is not a repeat.
+			this.#repeats.forget()
 			this.#reportSendFailure(error instanceof Error ? error.message : String(error))
 		}
 	}

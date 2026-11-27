@@ -107,7 +107,7 @@ export function UpdatePresets(self: ModuleInstance): void {
 			type: 'simple',
 			name: 'Connection status',
 			style: {
-				text: 'WA\n$(whatsapp-multidevice:connection_phase)',
+				text: 'WA\n$(meta-whatsapp:connection_phase)',
 				size: '14',
 				color: WHITE,
 				bgcolor: BLACK,

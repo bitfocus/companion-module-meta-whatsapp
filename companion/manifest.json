@@ -1,15 +1,15 @@
 {
 	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
 	"type": "connection",
-	"id": "whatsapp-multidevice",
-	"name": "whatsapp-multidevice",
+	"id": "meta-whatsapp",
+	"name": "meta-whatsapp",
 	"shortname": "WhatsApp",
 	"description": "Send WhatsApp messages, images and documents from a button, using the unofficial multi-device web protocol",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"isPrerelease": true,
 	"license": "GPL-3.0-only",
-	"repository": "git+https://github.com/vt-media/companion-module-whatsapp-multidevice.git",
-	"bugs": "https://github.com/vt-media/companion-module-whatsapp-multidevice/issues",
+	"repository": "git+https://github.com/vt-media/companion-module-meta-whatsapp.git",
+	"bugs": "https://github.com/vt-media/companion-module-meta-whatsapp/issues",
 	"maintainers": [
 		{
 			"name": "VT-Media",
@@ -25,7 +25,7 @@
 			"filesystem": true
 		}
 	},
-	"legacyIds": [],
+	"legacyIds": ["whatsapp-multidevice"],
 	"manufacturer": "Meta",
 	"products": ["WhatsApp"],
 	"keywords": ["messaging", "notification", "alerting", "whatsapp"]

@@ -1,8 +1,8 @@
-# companion-module-whatsapp-multidevice
+# companion-module-meta-whatsapp
 
 Send WhatsApp messages from a Bitfocus Companion button.
 
-> **Beta, version 0.4.0.** Working and buildable, but not yet proven in a show. Read
+> **Beta, version 0.5.0.** Working and buildable, but not yet proven in a show. Read
 > [Risks](#risks) before you point it at a number you care about.
 
 ## What it does
@@ -104,7 +104,7 @@ yarn lint         # eslint and prettier
 yarn package      # build and produce the installable .tgz
 ```
 
-`yarn package` writes `whatsapp-multidevice-<version>.tgz`. Load it in Companion under
+`yarn package` writes `meta-whatsapp-<version>.tgz`. Load it in Companion under
 **Modules → Import module**.
 
 ### Layout
@@ -117,6 +117,7 @@ src/
   feedbacks.ts       feedback definitions
   variables.ts       variable definitions and starting values
   presets.ts         ready-made buttons
+  repeat-guard.ts    recognising an accidental second button press
   upgrades.ts        config migrations (none yet)
   whatsapp/
     client.ts        the only place that touches Baileys
@@ -158,6 +159,13 @@ moving it out into a separate service, would not reach into the Companion side.
   definitions once per registration, so a new list means re-registering the actions;
   that is what `#setGroups` does. **Refresh the group list** exists for the group
   created after the connection came online.
+- **The repeat guard is not a rate limit.** `repeat-guard.ts` suppresses an identical
+  send to the same recipient inside a window, which is the shape of an accidental
+  double press. It deliberately does not throttle sending in general: there is no
+  published figure for what WhatsApp treats as abuse, and a guessed limit that delays a
+  show-critical message is worse than the problem. Only the immediately previous send is
+  remembered, because a double press is always consecutive. The guard sits in `#send`,
+  so every sending action gets it without knowing about it.
 - **Other media.** Video and audio need `ffmpeg` as a system binary, which a module
   cannot assume is present, so neither is offered. Sending a video file through
   **Send document** works and skips the thumbnail.

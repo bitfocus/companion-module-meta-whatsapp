@@ -8,6 +8,27 @@ export type ModuleConfig = {
 	defaultRecipient: string
 	/** Whether to open the connection as soon as the module starts. */
 	autoConnect: boolean
+	/**
+	 * How long an identical send is treated as an accidental repeat, in seconds.
+	 * Zero turns the guard off.
+	 */
+	repeatWindowSeconds: number
+}
+
+/**
+ * Used when the stored config has no usable window.
+ *
+ * A connection saved by an earlier version has no value for this field at all,
+ * and Companion passes the config through as it was stored. Reading it
+ * defensively keeps that case on the intended behaviour instead of on `NaN`.
+ */
+export const DEFAULT_REPEAT_WINDOW_SECONDS = 2
+
+/** The configured window in milliseconds, or the default when none is stored. */
+export function repeatWindowMs(config: ModuleConfig): number {
+	const seconds = Number(config.repeatWindowSeconds)
+
+	return (Number.isFinite(seconds) && seconds >= 0 ? seconds : DEFAULT_REPEAT_WINDOW_SECONDS) * 1000
 }
 
 /**
@@ -60,6 +81,20 @@ export function GetConfigFields(): SomeCompanionConfigField[] {
 			tooltip: 'Open the connection when the module starts. Turn this off to connect from a button instead.',
 			width: 6,
 			default: true,
+		},
+		{
+			id: 'repeatWindowSeconds',
+			type: 'number',
+			label: 'Ignore an identical repeat for',
+			tooltip:
+				'Catches a button pressed twice by accident: the same content to the same recipient is skipped ' +
+				'within this many seconds, and the skip is written to the log. A different recipient or different ' +
+				'content always goes out. Set it to 0 to send everything.',
+			width: 6,
+			default: DEFAULT_REPEAT_WINDOW_SECONDS,
+			min: 0,
+			max: 60,
+			step: 1,
 		},
 	]
 }

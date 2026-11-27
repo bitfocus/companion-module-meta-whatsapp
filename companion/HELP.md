@@ -14,11 +14,12 @@ alternative; it costs money per conversation and needs pre-approved templates.
 
 ## Configuration
 
-| Field                 | Meaning                                                                                                         |
-| --------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Own phone number      | The WhatsApp account that sends the messages, in international format, for example `+49 170 1234567`. Required. |
-| Default recipient     | Used whenever a Send action leaves its recipient field empty. Optional.                                         |
-| Connect automatically | Open the connection when the module starts. Turn it off to connect from a button instead.                       |
+| Field                          | Meaning                                                                                                                                                                                                                                                    |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Own phone number               | The WhatsApp account that sends the messages, in international format, for example `+49 170 1234567`. Required.                                                                                                                                            |
+| Default recipient              | Used whenever a Send action leaves its recipient field empty. Optional.                                                                                                                                                                                    |
+| Connect automatically          | Open the connection when the module starts. Turn it off to connect from a button instead.                                                                                                                                                                  |
+| Ignore an identical repeat for | Catches a button pressed twice by accident. The same content to the same recipient is skipped within this many seconds, and the skip is written to the log. Different content, or a different recipient, always goes out. `0` sends everything. Default 2. |
 
 ## Linking the device
 
@@ -122,6 +123,11 @@ so a connection that is still pairing or offline has none. Run **Refresh the gro
 once the phase is `online`; the connection log then says how many were found. Note that
 this lists the groups the linked account is a member of — joining a group on the phone is
 enough, but the account has to be in it.
+
+**A message did not go out, and the log says it was skipped.** It was identical to the
+one sent just before it, within the window set by _Ignore an identical repeat for_. This
+is the double-press guard. To send the same thing twice on purpose, wait out the window,
+change something about the message, or set the window to `0`.
 
 **A document arrives with the wrong icon.** The icon comes from the file type, which is
 read from the extension. An unknown extension gets a generic type and a plain icon; the

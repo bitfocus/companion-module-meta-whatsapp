@@ -1,6 +1,6 @@
 {
-	"name": "whatsapp-multidevice",
-	"version": "0.4.0",
+	"name": "companion-module-meta-whatsapp",
+	"version": "0.5.0",
 	"main": "dist/main.js",
 	"type": "module",
 	"scripts": {
@@ -13,7 +13,7 @@
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/vt-media/companion-module-whatsapp-multidevice.git"
+		"url": "git+https://github.com/vt-media/companion-module-meta-whatsapp.git"
 	},
 	"engines": {
 		"node": "^26",

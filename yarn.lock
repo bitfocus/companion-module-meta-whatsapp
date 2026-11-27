@@ -1201,6 +1201,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"companion-module-meta-whatsapp@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "companion-module-meta-whatsapp@workspace:."
+  dependencies:
+    "@companion-module/base": "npm:~2.2.2"
+    "@companion-module/tools": "npm:^3.1.1"
+    "@types/node": "npm:^26.6.4"
+    baileys: "npm:7.0.0-rc14"
+    eslint: "npm:^10.12.0"
+    jimp: "npm:1.7.0"
+    prettier: "npm:^3.9.9"
+    rimraf: "npm:^6.1.3"
+    typescript: "npm:~6.0.3"
+    typescript-eslint: "npm:^8.71.0"
+  languageName: unknown
+  linkType: soft
+
 "content-type@npm:^2.1.0":
   version: 2.1.0
   resolution: "content-type@npm:2.1.0"
@@ -2576,23 +2593,6 @@ __metadata:
   checksum: 10c0/c60fd91427548f6b866b66fa983d7f08347aef0ac4c5b85b517dd70a5b0031548f3496e55dad28435031534fda0d237673d881636ff60845bf4a014dc9edf676
   languageName: node
   linkType: hard
-
-"whatsapp-multidevice@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "whatsapp-multidevice@workspace:."
-  dependencies:
-    "@companion-module/base": "npm:~2.2.2"
-    "@companion-module/tools": "npm:^3.1.1"
-    "@types/node": "npm:^26.6.4"
-    baileys: "npm:7.0.0-rc14"
-    eslint: "npm:^10.12.0"
-    jimp: "npm:1.7.0"
-    prettier: "npm:^3.9.9"
-    rimraf: "npm:^6.1.3"
-    typescript: "npm:~6.0.3"
-    typescript-eslint: "npm:^8.71.0"
-  languageName: unknown
-  linkType: soft
 
 "whatsapp-rust-bridge@npm:0.5.4":
   version: 0.5.4
