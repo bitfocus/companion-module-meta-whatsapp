@@ -6,6 +6,7 @@ import { UpdatePresets } from './presets.js'
 import { UpgradeScripts } from './upgrades.js'
 import { InitialVariableValues, UpdateVariableDefinitions, type VariablesSchema } from './variables.js'
 import { WhatsAppClient, type ConnectionPhase, type LogLevel } from './whatsapp/client.js'
+import { toInternationalDigits } from './whatsapp/jid.js'
 
 export { UpgradeScripts }
 
@@ -116,13 +117,11 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 	// --- client wiring ------------------------------------------------------
 
 	#startClient(serializedAuth: string | undefined): void {
-		if (!this.#config.phoneNumber.trim()) {
-			this.updateStatus(InstanceStatus.BadConfig, 'Enter the phone number of the WhatsApp account')
-			return
-		}
+		const phoneNumber = this.#readOwnNumber()
+		if (!phoneNumber) return
 
 		this.#client = new WhatsAppClient({
-			phoneNumber: this.#config.phoneNumber,
+			phoneNumber,
 			serializedAuth,
 			events: {
 				onPhaseChange: (phase, detail) => this.#handlePhaseChange(phase, detail),
@@ -135,6 +134,31 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 
 		if (this.#config.autoConnect) this.#client.connect()
 		else this.updateStatus(InstanceStatus.Disconnected, 'Waiting for a Connect action')
+	}
+
+	/**
+	 * Validates the configured phone number and reduces it to the digits WhatsApp
+	 * expects, or reports a configuration error and returns undefined.
+	 *
+	 * Pairing sends this number to WhatsApp as an address. A number that still has
+	 * its `+` or its spaces produces a malformed address, which WhatsApp answers by
+	 * closing the connection — so it has to be rejected here, where the user can see
+	 * why, rather than becoming an endless reconnect.
+	 */
+	#readOwnNumber(): string | undefined {
+		if (!this.#config.phoneNumber.trim()) {
+			this.updateStatus(InstanceStatus.BadConfig, 'Enter the phone number of the WhatsApp account')
+			return undefined
+		}
+
+		try {
+			return toInternationalDigits(this.#config.phoneNumber)
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error)
+			this.updateStatus(InstanceStatus.BadConfig, reason)
+			this.log('error', reason)
+			return undefined
+		}
 	}
 
 	async #stopClient(): Promise<void> {

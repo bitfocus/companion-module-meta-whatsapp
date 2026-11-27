@@ -47,7 +47,12 @@ export interface WhatsAppClientEvents {
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
 export interface WhatsAppClientOptions {
-	/** The phone number of the WhatsApp account, in international format. */
+	/**
+	 * The WhatsApp account's own number, as bare international digits with no `+`
+	 * and no separators. Pairing sends it to WhatsApp as an address, so anything
+	 * else produces a malformed address and a closed connection. Run it through
+	 * `toInternationalDigits` before it gets here.
+	 */
 	phoneNumber: string
 	/** Credentials from a previous session, if any. */
 	serializedAuth: string | undefined
