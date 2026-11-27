@@ -1,6 +1,7 @@
 import makeWASocket, { Browsers, DisconnectReason } from 'baileys'
 import type { WABrowserDescription, WASocket } from 'baileys'
 import { createAuthStore, type AuthStore } from './auth-state.js'
+import { prepareDocument } from './document.js'
 import { describeImage, loadImage, type ImageDescription } from './image.js'
 import { jidToDigits, toRecipientJid } from './jid.js'
 
@@ -40,9 +41,22 @@ export type ConnectionPhase =
 	/** Logged in and able to send. */
 	| 'online'
 
+/**
+ * A group this account is a member of, as a recipient can be offered.
+ *
+ * The id cannot be derived from anything the user knows, so it has to come from
+ * WhatsApp; the subject is what the user recognises the group by.
+ */
+export interface WhatsAppGroup {
+	id: string
+	subject: string
+}
+
 export interface WhatsAppClientEvents {
 	/** The connection moved to a new phase. `detail` carries a short reason. */
 	onPhaseChange(phase: ConnectionPhase, detail: string): void
+	/** The groups this account can post to became known, or changed. */
+	onGroupsChanged(groups: WhatsAppGroup[]): void
 	/** A pairing code was issued and has to be typed into WhatsApp on the phone. */
 	onPairingCode(code: string): void
 	/** Credentials changed and should be persisted. */
@@ -199,6 +213,27 @@ export class WhatsAppClient {
 		})
 	}
 
+	/**
+	 * Sends a document, read from a URL or from a path on the Companion machine.
+	 *
+	 * The file is streamed rather than held in memory, so its size is limited by
+	 * what WhatsApp accepts rather than by Companion.
+	 *
+	 * @param fileName The name to show the recipient, or empty to use the one
+	 * from the source.
+	 */
+	async sendDocument(recipient: string, source: string, fileName: string, caption: string): Promise<void> {
+		const socket = this.#requireOnlineSocket()
+		const document = await prepareDocument(source, fileName)
+
+		await socket.sendMessage(toRecipientJid(recipient), {
+			document: { url: document.url },
+			mimetype: document.mimetype,
+			fileName: document.fileName,
+			...(caption.trim() ? { caption } : {}),
+		})
+	}
+
 	#requireOnlineSocket(): WASocket {
 		if (!this.#socket || this.#phase !== 'online') {
 			throw new Error('Not connected to WhatsApp (currently ' + this.#phase + ')')
@@ -252,6 +287,32 @@ export class WhatsAppClient {
 		this.#reconnectAttempt = 0
 		this.#schedulePersist()
 		this.#setPhase('online', 'Connected as ' + (this.ownJid ?? 'unknown'))
+		void this.#loadGroups()
+	}
+
+	/**
+	 * Asks WhatsApp which groups this account belongs to.
+	 *
+	 * A group is addressed by an id that cannot be derived from anything the user
+	 * knows, so this list is the only practical way to offer groups as recipients.
+	 * It is not needed for sending, so a failure is reported and otherwise ignored.
+	 */
+	async #loadGroups(): Promise<void> {
+		const socket = this.#socket
+		if (!socket) return
+
+		try {
+			const groups = Object.values(await socket.groupFetchAllParticipating())
+				// A group without a subject is shown by its id, which is at least
+				// selectable. Dropping it would hide a chat the user may need.
+				.map((group) => ({ id: group.id, subject: group.subject || group.id }))
+				.sort((left, right) => left.subject.localeCompare(right.subject))
+
+			this.#events.onLog('info', `${groups.length} group(s) available as recipients`)
+			this.#events.onGroupsChanged(groups)
+		} catch (error) {
+			this.#events.onLog('warn', 'Could not list the groups: ' + describe(error))
+		}
 	}
 
 	#handleClosed(error: unknown): void {

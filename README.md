@@ -2,25 +2,27 @@
 
 Send WhatsApp messages from a Bitfocus Companion button.
 
-> **Beta, version 0.1.0.** Working and buildable, but not yet proven in a show. Read
+> **Beta, version 0.3.0.** Working and buildable, but not yet proven in a show. Read
 > [Risks](#risks) before you point it at a number you care about.
 
 ## What it does
 
 The module logs in as a linked device on an ordinary WhatsApp account, the same way
-WhatsApp Web does, and sends text messages and images when a button is pressed. It
-speaks the multi-device protocol directly over a WebSocket — there is no browser, no
-Chromium and no extra service to run beside Companion.
+WhatsApp Web does, and sends text messages, images and documents when a button is
+pressed, to a person or to a group. It speaks the multi-device protocol directly over
+a WebSocket — there is no browser, no Chromium and no extra service to run beside
+Companion.
 
 ### Actions
 
-| Action                         | Options                   | Notes                                                                                                                                                                  |
-| ------------------------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Send message                   | Recipient, Message        | Both fields accept Companion variables. An empty recipient falls back to the default recipient from the connection config.                                             |
-| Send image                     | Recipient, Image, Caption | The image is an `https://` URL or a path on the machine Companion runs on. JPEG, PNG, GIF and WebP, up to 16 MB. The caption is optional. All fields accept variables. |
-| Connect                        | —                         | Opens the connection. Only needed when _Connect automatically_ is off.                                                                                                 |
-| Disconnect                     | —                         | Closes the connection but keeps the pairing.                                                                                                                           |
-| Log out and unlink this device | —                         | Unlinks from the account and discards the credentials. The next connect pairs again.                                                                                   |
+| Action                         | Options                                 | Notes                                                                                                                                                                                                |
+| ------------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Send message                   | Recipient, Message                      | The message field accepts Companion variables. The recipient is picked from the group list or typed as a phone number; left on the default it uses the default recipient from the connection config. |
+| Send image                     | Recipient, Image, Caption               | The image is an `https://` URL or a path on the machine Companion runs on. JPEG, PNG, GIF and WebP, up to 16 MB. The caption is optional.                                                            |
+| Send document                  | Recipient, Document, File name, Caption | Any file type. The document is an `https://` URL or a path on the machine Companion runs on, and is streamed rather than held in memory. The file name and the caption are optional.                 |
+| Connect                        | —                                       | Opens the connection. Only needed when _Connect automatically_ is off.                                                                                                                               |
+| Disconnect                     | —                                       | Closes the connection but keeps the pairing.                                                                                                                                                         |
+| Log out and unlink this device | —                                       | Unlinks from the account and discards the credentials. The next connect pairs again.                                                                                                                 |
 
 ### Feedbacks
 
@@ -119,6 +121,7 @@ src/
     client.ts        the only place that touches Baileys
     auth-state.ts    credentials, held in memory and serialised for Companion
     image.ts         reading images and building their preview
+    document.ts      checking a document and naming it
     jid.ts           phone number to WhatsApp address
 ```
 
@@ -144,9 +147,17 @@ moving it out into a separate service, would not reach into the Companion side.
   jimp directly and hands Baileys a finished `jpegThumbnail`, `width` and `height`.
   That also stops Baileys writing a second temporary copy of the file. If the detection
   is fixed upstream, this code can go.
+- **Documents are streamed, images are not.** `document.ts` hands Baileys the URL or
+  the path and lets it read from there, so a large file never has to fit in Companion's
+  heap and no size limit is imposed beyond WhatsApp's own. An image cannot work that
+  way, because its preview has to be decoded from the bytes.
+- **Groups.** A group is addressed by an id that cannot be derived from anything the
+  user knows, so `client.ts` asks WhatsApp for the account's groups when the connection
+  opens and the recipient field offers them by name. The list is refreshed on every
+  connect; a group created afterwards shows up after the next one.
 - **Other media.** Video and audio need `ffmpeg` as a system binary, which a module
-  cannot assume is present, so neither is offered. Documents need no extra dependency
-  and would be a small addition to `client.ts`.
+  cannot assume is present, so neither is offered. Sending a video file through
+  **Send document** works and skips the thumbnail.
 - **The `filesystem` permission.** Declared because Baileys writes the encrypted media
   to a temporary file while uploading it, and because a local image path has to be read.
   Text-only sending needs neither.

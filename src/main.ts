@@ -5,7 +5,7 @@ import { UpdateFeedbacks, type FeedbacksSchema } from './feedbacks.js'
 import { UpdatePresets } from './presets.js'
 import { UpgradeScripts } from './upgrades.js'
 import { InitialVariableValues, UpdateVariableDefinitions, type VariablesSchema } from './variables.js'
-import { WhatsAppClient, type ConnectionPhase, type LogLevel } from './whatsapp/client.js'
+import { WhatsAppClient, type ConnectionPhase, type LogLevel, type WhatsAppGroup } from './whatsapp/client.js'
 import { toInternationalDigits } from './whatsapp/jid.js'
 
 export { UpgradeScripts }
@@ -31,6 +31,7 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 	#config: ModuleConfig = { phoneNumber: '', defaultRecipient: '', autoConnect: false }
 	#client: WhatsAppClient | undefined
 	#messagesSent = 0
+	#groups: WhatsAppGroup[] = []
 
 	constructor(internal: unknown) {
 		super(internal)
@@ -38,6 +39,11 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 
 	get connectionPhase(): ConnectionPhase {
 		return this.#client?.phase ?? 'offline'
+	}
+
+	/** The groups offered as recipients. Empty until a connection reports them. */
+	get groups(): readonly WhatsAppGroup[] {
+		return this.#groups
 	}
 
 	// --- Companion lifecycle ------------------------------------------------
@@ -67,6 +73,8 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		this.#config = config
 
 		await this.#stopClient()
+		// The groups belonged to the connection that was just dropped.
+		this.#setGroups([])
 		this.#startClient(secrets.authState)
 	}
 
@@ -99,6 +107,13 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 	async sendImage(recipient: string, source: string, caption: string): Promise<void> {
 		await this.#send(recipient, async (client, target) => {
 			await client.sendImage(target, source, caption)
+		})
+	}
+
+	/** Sends a document from a URL or a path on the Companion machine. */
+	async sendDocument(recipient: string, source: string, fileName: string, caption: string): Promise<void> {
+		await this.#send(recipient, async (client, target) => {
+			await client.sendDocument(target, source, fileName, caption)
 		})
 	}
 
@@ -139,6 +154,7 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 			serializedAuth,
 			events: {
 				onPhaseChange: (phase, detail) => this.#handlePhaseChange(phase, detail),
+				onGroupsChanged: (groups) => this.#setGroups(groups),
 				onPairingCode: (code) => this.#handlePairingCode(code),
 				onCredentialsChanged: (serialized) => this.saveConfig(undefined, { authState: serialized }),
 				onSessionReset: () => this.saveConfig(undefined, {}),
@@ -191,6 +207,17 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 			...(phase === 'pairing' ? {} : { pairing_code: '' }),
 		})
 		this.checkFeedbacks('connection_phase')
+	}
+
+	/**
+	 * Replaces the groups offered as recipients.
+	 *
+	 * The actions are rebuilt, because the group list is part of their option
+	 * definitions and Companion reads those once per registration.
+	 */
+	#setGroups(groups: WhatsAppGroup[]): void {
+		this.#groups = groups
+		UpdateActions(this)
 	}
 
 	#handlePairingCode(code: string): void {

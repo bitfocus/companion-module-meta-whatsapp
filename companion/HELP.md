@@ -1,7 +1,8 @@
 # WhatsApp
 
-Sends WhatsApp messages and images from a button. The connection logs in as a linked
-device on an ordinary WhatsApp account, the same way WhatsApp Web does.
+Sends WhatsApp messages, images and documents from a button, to a person or to a group.
+The connection logs in as a linked device on an ordinary WhatsApp account, the same way
+WhatsApp Web does.
 
 ## Before you start
 
@@ -34,15 +35,38 @@ this if you use the _Log out_ action, or if the device is unlinked from the phon
 
 ## Actions
 
-**Send message** — takes a recipient and a message text. Both accept Companion
-variables. Leave the recipient empty to use the default recipient from the configuration.
-Recipients are phone numbers in international format; a full address
-(`4917012345678@s.whatsapp.net`, or a group's `…@g.us`) also works.
+### The recipient
+
+Every sending action starts with the same **Recipient** field. It is a list, and it
+offers:
+
+- **Default recipient** — the one from the connection configuration. This is the default,
+  so a button that always writes to the same number needs nothing here.
+- **Every group this account is in**, by name. The list is filled once the connection is
+  `online`, so connect before you build the button. A group created later appears after
+  the next connect.
+- **Anything you type**, for a person: a phone number in international format
+  (`+49 170 1234567`), or a full address such as `4917012345678@s.whatsapp.net`.
+
+To use a Companion variable here, switch the field to expression mode with the button
+next to it.
+
+### The sending actions
+
+**Send message** — takes a recipient and a message text. The text accepts Companion
+variables.
 
 **Send image** — takes a recipient, an image and an optional caption. The image is
 either an `https://` URL or the path to a file on the machine Companion runs on, for
 example `C:\Images\alert.png` or `/home/companion/alert.png`. JPEG, PNG, GIF and
-WebP are accepted, up to 16 MB. All three fields accept Companion variables.
+WebP are accepted, up to 16 MB.
+
+**Send document** — takes a recipient, a document, an optional file name and an optional
+caption. The source is an `https://` URL or a path, the same as for an image, but any
+file type is allowed and there is no size limit from this module — the file is streamed,
+not loaded into memory. Leave the file name empty to use the one from the URL or path;
+fill it in to show the recipient something else, for example `Runplan.pdf` for a file
+stored as `rp_final_v3.pdf`.
 
 **Connect** / **Disconnect** — open and close the connection. Disconnecting keeps the
 pairing.
@@ -87,6 +111,15 @@ with the image itself, not with a web page showing it.
 has downloaded. This happens with WebP, which WhatsApp accepts but this module cannot
 decode for the preview. The image itself is unaffected. Converting it to PNG or JPEG
 restores the preview.
+
+**No groups in the recipient list.** They are fetched when the connection goes `online`,
+so a connection that is still pairing or offline has none. The connection log says how
+many were found. Note that this lists the groups the linked account is a member of —
+joining a group on the phone is enough, but the account has to be in it.
+
+**A document arrives with the wrong icon.** The icon comes from the file type, which is
+read from the extension. An unknown extension gets a generic type and a plain icon; the
+file itself is unaffected.
 
 **Nothing happens at all.** Check that the own phone number is set. Without it, the
 connection reports a configuration error and never starts.
