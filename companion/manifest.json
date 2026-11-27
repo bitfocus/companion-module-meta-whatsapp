@@ -4,8 +4,8 @@
 	"id": "whatsapp-multidevice",
 	"name": "whatsapp-multidevice",
 	"shortname": "WhatsApp",
-	"description": "Send WhatsApp messages from a button, using the unofficial multi-device web protocol",
-	"version": "0.1.2",
+	"description": "Send WhatsApp messages and images from a button, using the unofficial multi-device web protocol",
+	"version": "0.2.0",
 	"isPrerelease": true,
 	"license": "GPL-3.0-only",
 	"repository": "git+https://github.com/vt-media/companion-module-whatsapp-multidevice.git",
@@ -20,7 +20,10 @@
 		"type": "node26",
 		"api": "nodejs-ipc",
 		"apiVersion": "0.0.0",
-		"entrypoint": "../dist/main.js"
+		"entrypoint": "../dist/main.js",
+		"permissions": {
+			"filesystem": true
+		}
 	},
 	"legacyIds": [],
 	"manufacturer": "Meta",

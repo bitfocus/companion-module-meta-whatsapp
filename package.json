@@ -1,6 +1,6 @@
 {
 	"name": "whatsapp-multidevice",
-	"version": "0.1.2",
+	"version": "0.2.0",
 	"main": "dist/main.js",
 	"type": "module",
 	"scripts": {
@@ -21,7 +21,8 @@
 	},
 	"dependencies": {
 		"@companion-module/base": "~2.2.2",
-		"baileys": "7.0.0-rc14"
+		"baileys": "7.0.0-rc14",
+		"jimp": "1.7.0"
 	},
 	"devDependencies": {
 		"@companion-module/tools": "^3.1.1",

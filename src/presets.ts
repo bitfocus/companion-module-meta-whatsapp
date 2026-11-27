@@ -25,8 +25,8 @@ export function UpdatePresets(self: ModuleInstance): void {
 					id: 'messaging_basics',
 					type: 'simple',
 					name: 'Send',
-					description: 'Send a message. Fill in the recipient and the text after placing the button.',
-					presets: ['send_message'],
+					description: 'Send a message or an image. Fill in the fields after placing the button.',
+					presets: ['send_message', 'send_image'],
 				},
 			],
 		},
@@ -59,6 +59,25 @@ export function UpdatePresets(self: ModuleInstance): void {
 			steps: [
 				{
 					down: [{ actionId: 'send_message', options: { recipient: '', message: '' } }],
+					up: [],
+				},
+			],
+			feedbacks: [],
+		},
+
+		send_image: {
+			type: 'simple',
+			name: 'Send image',
+			notes: 'Open the action on this button and enter the recipient and the image URL or file path.',
+			style: {
+				text: 'Send\nImage',
+				size: '14',
+				color: WHITE,
+				bgcolor: BLACK,
+			},
+			steps: [
+				{
+					down: [{ actionId: 'send_image', options: { recipient: '', source: '', caption: '' } }],
 					up: [],
 				},
 			],

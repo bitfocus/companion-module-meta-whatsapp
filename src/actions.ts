@@ -8,6 +8,13 @@ export type ActionsSchema = {
 			message: string
 		}
 	}
+	send_image: {
+		options: {
+			recipient: string
+			source: string
+			caption: string
+		}
+	}
 	connect: { options: Record<string, never> }
 	disconnect: { options: Record<string, never> }
 	logout: { options: Record<string, never> }
@@ -38,6 +45,42 @@ export function UpdateActions(self: ModuleInstance): void {
 			],
 			callback: async (event) => {
 				await self.sendMessage(event.options.recipient, event.options.message)
+			},
+		},
+
+		send_image: {
+			name: 'Send image',
+			options: [
+				{
+					id: 'recipient',
+					type: 'textinput',
+					label: 'Recipient',
+					tooltip:
+						'Phone number in international format. Leave empty to use the default recipient from the connection config.',
+					default: '',
+					useVariables: true,
+				},
+				{
+					id: 'source',
+					type: 'textinput',
+					label: 'Image',
+					tooltip:
+						'An https:// URL, or the path to a file on the machine Companion runs on. JPEG, PNG, GIF and WebP, up to 16 MB.',
+					default: '',
+					useVariables: true,
+				},
+				{
+					id: 'caption',
+					type: 'textinput',
+					label: 'Caption',
+					tooltip: 'Optional text shown underneath the image.',
+					default: '',
+					useVariables: true,
+					multiline: true,
+				},
+			],
+			callback: async (event) => {
+				await self.sendImage(event.options.recipient, event.options.source, event.options.caption)
 			},
 		},
 

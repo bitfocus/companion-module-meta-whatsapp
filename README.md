@@ -8,35 +8,36 @@ Send WhatsApp messages from a Bitfocus Companion button.
 ## What it does
 
 The module logs in as a linked device on an ordinary WhatsApp account, the same way
-WhatsApp Web does, and sends text messages when a button is pressed. It speaks the
-multi-device protocol directly over a WebSocket — there is no browser, no Chromium and
-no extra service to run beside Companion.
+WhatsApp Web does, and sends text messages and images when a button is pressed. It
+speaks the multi-device protocol directly over a WebSocket — there is no browser, no
+Chromium and no extra service to run beside Companion.
 
 ### Actions
 
-| Action                            | Options              | Notes                                                          |
-| --------------------------------- | -------------------- | -------------------------------------------------------------- |
-| Send message                      | Recipient, Message   | Both fields accept Companion variables. An empty recipient falls back to the default recipient from the connection config. |
-| Connect                           | —                    | Opens the connection. Only needed when *Connect automatically* is off. |
-| Disconnect                        | —                    | Closes the connection but keeps the pairing.                   |
-| Log out and unlink this device    | —                    | Unlinks from the account and discards the credentials. The next connect pairs again. |
+| Action                         | Options                   | Notes                                                                                                                                                                  |
+| ------------------------------ | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Send message                   | Recipient, Message        | Both fields accept Companion variables. An empty recipient falls back to the default recipient from the connection config.                                             |
+| Send image                     | Recipient, Image, Caption | The image is an `https://` URL or a path on the machine Companion runs on. JPEG, PNG, GIF and WebP, up to 16 MB. The caption is optional. All fields accept variables. |
+| Connect                        | —                         | Opens the connection. Only needed when _Connect automatically_ is off.                                                                                                 |
+| Disconnect                     | —                         | Closes the connection but keeps the pairing.                                                                                                                           |
+| Log out and unlink this device | —                         | Unlinks from the account and discards the credentials. The next connect pairs again.                                                                                   |
 
 ### Feedbacks
 
-| Feedback                 | Options | Notes                                              |
-| ------------------------ | ------- | -------------------------------------------------- |
-| Connection is in phase   | Phase   | Boolean. Matches one of `online`, `pairing`, `connecting`, `offline`. |
+| Feedback               | Options | Notes                                                                 |
+| ---------------------- | ------- | --------------------------------------------------------------------- |
+| Connection is in phase | Phase   | Boolean. Matches one of `online`, `pairing`, `connecting`, `offline`. |
 
 ### Variables
 
-| Variable            | Contents                                                       |
-| ------------------- | -------------------------------------------------------------- |
-| `connection_phase`  | `offline`, `connecting`, `pairing` or `online`                  |
-| `connection_detail` | One line of context for the current phase                       |
-| `pairing_code`      | The code to enter on the phone while pairing, otherwise empty   |
-| `own_number`        | The JID of the logged-in account                                |
-| `messages_sent`     | Messages handed to WhatsApp since the connection started        |
-| `last_error`        | The most recent send failure                                    |
+| Variable            | Contents                                                      |
+| ------------------- | ------------------------------------------------------------- |
+| `connection_phase`  | `offline`, `connecting`, `pairing` or `online`                |
+| `connection_detail` | One line of context for the current phase                     |
+| `pairing_code`      | The code to enter on the phone while pairing, otherwise empty |
+| `own_number`        | The JID of the logged-in account                              |
+| `messages_sent`     | Messages handed to WhatsApp since the connection started      |
+| `last_error`        | The most recent send failure                                  |
 
 ## Setting it up
 
@@ -62,7 +63,7 @@ recourse. Use a number you can afford to lose, and do not make this the only pat
 anything safety-relevant.
 
 **The protocol moves.** WhatsApp changes the server side without notice. When that
-breaks Baileys, the module stays broken until a new Baileys release *and* a new module
+breaks Baileys, the module stays broken until a new Baileys release _and_ a new module
 release are installed. Baileys 7 is pinned at `7.0.0-rc14`, a release candidate.
 
 **Rate limits are real.** Sending many messages in a short time, or to recipients who
@@ -77,7 +78,7 @@ sanctioned, stable and has no ban risk.
 
 The source in this repository is **MIT** — see [LICENSE](LICENSE).
 
-The *packaged* module is distributed as **GPL-3.0-only**, which is what
+The _packaged_ module is distributed as **GPL-3.0-only**, which is what
 `companion/manifest.json` declares. Baileys itself is MIT, but it depends on
 [`libsignal`](https://github.com/WhiskeySockets/libsignal-node), which is GPL-3.0 with
 no linking exception. Because a Companion module ships as one bundle containing its
@@ -117,6 +118,7 @@ src/
   whatsapp/
     client.ts        the only place that touches Baileys
     auth-state.ts    credentials, held in memory and serialised for Companion
+    image.ts         reading images and building their preview
     jid.ts           phone number to WhatsApp address
 ```
 
@@ -126,14 +128,25 @@ moving it out into a separate service, would not reach into the Companion side.
 
 ### Notes for future work
 
-- **Credential storage.** Credentials live in the connection's *secrets*, serialised by
+- **Credential storage.** Credentials live in the connection's _secrets_, serialised by
   `auth-state.ts`, rather than on disk. That keeps them out of the Companion web UI and
-  avoids needing the `filesystem` runtime permission. The trade-off is that a very busy
+  out of any backup of the Companion data directory. The trade-off is that a very busy
   account grows the stored blob, because every Signal session key is kept in it.
 - **Pairing by code, not QR.** A code is eight characters and fits a Companion variable;
   a QR code would need image rendering. Baileys supplies a QR string as well, so a QR
   view could be added later through `handleHttpRequest`, which serves a page per
   connection under `/instance/<connection name>/`.
-- **Text only.** Baileys can send media, but that pulls in `sharp` or `jimp` for
-  thumbnails, both of which carry native binaries that a Companion bundle cannot ship
-  for every platform. Text messages need neither.
+- **Images, and why the preview is built here.** Baileys can derive the preview and the
+  dimensions itself, through an optional `sharp` or `jimp`. `sharp` carries native
+  binaries a Companion bundle cannot ship for every platform. `jimp` is pure JavaScript
+  and bundles fine, but Baileys 7.0.0-rc14 tests for it with `typeof Jimp === 'object'`
+  while jimp 1.7 exports a class, so it is never detected. `image.ts` therefore uses
+  jimp directly and hands Baileys a finished `jpegThumbnail`, `width` and `height`.
+  That also stops Baileys writing a second temporary copy of the file. If the detection
+  is fixed upstream, this code can go.
+- **Other media.** Video and audio need `ffmpeg` as a system binary, which a module
+  cannot assume is present, so neither is offered. Documents need no extra dependency
+  and would be a small addition to `client.ts`.
+- **The `filesystem` permission.** Declared because Baileys writes the encrypted media
+  to a temporary file while uploading it, and because a local image path has to be read.
+  Text-only sending needs neither.

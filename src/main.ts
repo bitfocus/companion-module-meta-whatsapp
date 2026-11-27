@@ -89,13 +89,27 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		await this.#client?.logout()
 	}
 
+	async sendMessage(recipient: string, message: string): Promise<void> {
+		await this.#send(recipient, async (client, target) => {
+			await client.sendText(target, message)
+		})
+	}
+
+	/** Sends an image from a URL or a path on the Companion machine. */
+	async sendImage(recipient: string, source: string, caption: string): Promise<void> {
+		await this.#send(recipient, async (client, target) => {
+			await client.sendImage(target, source, caption)
+		})
+	}
+
 	/**
-	 * Sends a message and reports the outcome through the log and the variables.
+	 * Resolves the recipient, performs a send and reports the outcome through the
+	 * log and the variables.
 	 *
 	 * Failures are not re-thrown: a button press that cannot be delivered should
 	 * leave a trace the operator can read, not an unhandled rejection.
 	 */
-	async sendMessage(recipient: string, message: string): Promise<void> {
+	async #send(recipient: string, send: (client: WhatsAppClient, target: string) => Promise<void>): Promise<void> {
 		const client = this.#requireClient()
 		if (!client) return
 
@@ -106,7 +120,7 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		}
 
 		try {
-			await client.sendText(target, message)
+			await send(client, target)
 			this.#messagesSent += 1
 			this.setVariableValues({ messages_sent: this.#messagesSent, last_error: '' })
 		} catch (error) {

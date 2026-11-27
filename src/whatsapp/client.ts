@@ -1,6 +1,7 @@
 import makeWASocket, { Browsers, DisconnectReason } from 'baileys'
 import type { WABrowserDescription, WASocket } from 'baileys'
 import { createAuthStore, type AuthStore } from './auth-state.js'
+import { describeImage, loadImage, type ImageDescription } from './image.js'
 import { jidToDigits, toRecipientJid } from './jid.js'
 
 /**
@@ -176,12 +177,52 @@ export class WhatsAppClient {
 	async sendText(recipient: string, text: string): Promise<void> {
 		if (!text.trim()) throw new Error('Refusing to send an empty message')
 
-		const socket = this.#socket
-		if (!socket || this.#phase !== 'online') {
+		await this.#requireOnlineSocket().sendMessage(toRecipientJid(recipient), { text })
+	}
+
+	/**
+	 * Sends an image, read from a URL or from a path on the Companion machine.
+	 *
+	 * A caption is optional. An image that cannot be read, or is not in a format
+	 * WhatsApp accepts, fails the send; an image that merely cannot be decoded for
+	 * its preview is still sent.
+	 */
+	async sendImage(recipient: string, source: string, caption: string): Promise<void> {
+		const socket = this.#requireOnlineSocket()
+		const { bytes, mimetype } = await loadImage(source)
+
+		await socket.sendMessage(toRecipientJid(recipient), {
+			image: bytes,
+			mimetype,
+			...(caption.trim() ? { caption } : {}),
+			...(await this.#describeImageOrWarn(bytes, source)),
+		})
+	}
+
+	#requireOnlineSocket(): WASocket {
+		if (!this.#socket || this.#phase !== 'online') {
 			throw new Error('Not connected to WhatsApp (currently ' + this.#phase + ')')
 		}
+		return this.#socket
+	}
 
-		await socket.sendMessage(toRecipientJid(recipient), { text })
+	/**
+	 * The preview and dimensions, or nothing if the format cannot be decoded.
+	 *
+	 * A missing preview costs the recipient a placeholder until the image has
+	 * downloaded. That is not worth failing a send over, so it is reported in the
+	 * log and the image goes out without one.
+	 */
+	async #describeImageOrWarn(bytes: Buffer, source: string): Promise<Partial<ImageDescription>> {
+		try {
+			return await describeImage(bytes)
+		} catch (error) {
+			this.#events.onLog(
+				'warn',
+				`Could not build a preview for "${source}": ${describe(error)}. Sending the image without one.`,
+			)
+			return {}
+		}
 	}
 
 	// --- socket lifecycle ---------------------------------------------------
