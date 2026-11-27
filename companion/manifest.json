@@ -5,7 +5,7 @@
 	"name": "whatsapp-multidevice",
 	"shortname": "WhatsApp",
 	"description": "Send WhatsApp messages from a button, using the unofficial multi-device web protocol",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"isPrerelease": true,
 	"license": "GPL-3.0-only",
 	"repository": "git+https://github.com/vt-media/companion-module-whatsapp-multidevice.git",

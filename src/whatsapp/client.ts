@@ -1,7 +1,7 @@
-import makeWASocket, { DisconnectReason } from 'baileys'
+import makeWASocket, { Browsers, DisconnectReason } from 'baileys'
 import type { WABrowserDescription, WASocket } from 'baileys'
 import { createAuthStore, type AuthStore } from './auth-state.js'
-import { toRecipientJid } from './jid.js'
+import { jidToDigits, toRecipientJid } from './jid.js'
 
 /**
  * Wraps Baileys so that the rest of the module never touches it directly.
@@ -12,8 +12,16 @@ import { toRecipientJid } from './jid.js'
  * not reach into the Companion side of the code.
  */
 
-/** How the connection presents itself in the list of linked devices. */
-const LINKED_DEVICE: WABrowserDescription = ['Companion', 'Chrome', '1.0.0']
+/**
+ * How the connection identifies itself while linking.
+ *
+ * WhatsApp derives the client type from the second entry and shows the pair as
+ * "<browser> (<platform>)" during pairing. It refuses descriptors it does not
+ * recognise, so this uses a combination Baileys ships itself rather than a
+ * custom one — an invented platform name is a plausible cause of the phone
+ * reporting that the device could not be added.
+ */
+const LINKED_DEVICE: WABrowserDescription = Browsers.ubuntu('Chrome')
 
 /** Credential writes are frequent; collect them before handing them to Companion. */
 const PERSIST_DELAY_MS = 1_000
@@ -74,11 +82,37 @@ export class WhatsAppClient {
 	#persistTimer: NodeJS.Timeout | undefined
 	/** A pairing code is requested once per socket, not once per QR refresh. */
 	#pairingRequested = false
+	/** Whether any code has been issued yet, so a replacement can be announced. */
+	#pairingCodeIssued = false
 
 	constructor(options: WhatsAppClientOptions) {
 		this.#events = options.events
 		this.#phoneNumber = options.phoneNumber
 		this.#auth = this.#createAuthStore(options.serializedAuth)
+		this.#discardForeignSession()
+	}
+
+	/**
+	 * Throws away stored credentials that do not belong to the configured number.
+	 *
+	 * This covers two cases. The configured number was changed, so the old session
+	 * is for a different account. Or the credentials were written by a version of
+	 * this module that stored the number unnormalised, which left an address
+	 * WhatsApp refuses and a connection that could only ever fail. Either way the
+	 * stored session is unusable and a fresh pairing is the only way forward.
+	 *
+	 * Nothing is persisted here: the replacement credentials are saved as soon as
+	 * pairing produces them, which overwrites the stale ones.
+	 */
+	#discardForeignSession(): void {
+		const storedJid = this.#auth.state.creds.me?.id
+		if (!storedJid || jidToDigits(storedJid) === this.#phoneNumber) return
+
+		this.#events.onLog(
+			'warn',
+			`Stored credentials belong to ${storedJid}, not to ${this.#phoneNumber}. Discarding them; the device has to be paired again.`,
+		)
+		this.#auth = this.#createAuthStore(undefined)
 	}
 
 	get phase(): ConnectionPhase {
@@ -220,6 +254,14 @@ export class WhatsAppClient {
 		socket
 			.requestPairingCode(this.#phoneNumber)
 			.then((code) => {
+				// Each socket gets its own code and the previous one stops working. If the
+				// user is halfway through typing the old one, the phone will refuse it, so
+				// say plainly that the code has moved on.
+				if (this.#pairingCodeIssued) {
+					this.#events.onLog('warn', 'The connection restarted, so the earlier pairing code is void. Use the new one.')
+				}
+				this.#pairingCodeIssued = true
+
 				this.#setPhase('pairing', 'Waiting for the pairing code to be entered')
 				this.#events.onPairingCode(code)
 			})
@@ -259,6 +301,7 @@ export class WhatsAppClient {
 	#resetSession(reason: string): void {
 		this.#auth = this.#createAuthStore(undefined)
 		this.#pairingRequested = false
+		this.#pairingCodeIssued = false
 		this.#setPhase('offline', reason)
 		this.#events.onSessionReset()
 	}
@@ -324,19 +367,21 @@ interface BaileysLogger {
 /**
  * Bridges the pino-style logger Baileys expects onto the Companion log.
  *
- * Baileys is extremely chatty below `warn`, so trace, debug and info are dropped
- * rather than forwarded. Its warnings are routine protocol noise and land in the
- * Companion debug log; only its errors are surfaced as warnings.
+ * Trace and debug are dropped: they carry per-frame protocol detail and would
+ * bury everything else. Info and warn are forwarded to the Companion debug log,
+ * because that is where the account of a failed pairing lives, and only errors
+ * are raised to a warning. Nothing from Baileys is reported as a module error,
+ * since the module decides for itself what is fatal.
  */
 function createBaileysLogger(sink: LogSink): BaileysLogger {
 	const ignore = (): void => {}
 
 	const logger: BaileysLogger = {
-		level: 'warn',
+		level: 'info',
 		child: () => logger,
 		trace: ignore,
 		debug: ignore,
-		info: ignore,
+		info: (obj, msg) => sink('debug', formatLogArgs(obj, msg)),
 		warn: (obj, msg) => sink('debug', formatLogArgs(obj, msg)),
 		error: (obj, msg) => sink('warn', formatLogArgs(obj, msg)),
 	}

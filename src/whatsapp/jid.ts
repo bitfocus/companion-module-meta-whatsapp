@@ -56,6 +56,19 @@ export function toInternationalDigits(input: string): string {
  */
 const INTERNATIONAL_NUMBER = new RegExp(`^[1-9]\\d{${MIN_DIGITS - 1},${MAX_DIGITS - 1}}$`)
 
+/**
+ * The bare number out of a JID, without the suffix and without the device part.
+ *
+ * WhatsApp addresses a specific linked device as `491701234567:12@s.whatsapp.net`,
+ * so both separators have to go before the number can be compared.
+ */
+export function jidToDigits(jid: string): string {
+	const [user = ''] = jid.split('@')
+	const [digits = ''] = user.split(':')
+
+	return digits
+}
+
 /** Removes `+`, the `00` exit code and any separators. */
 function stripCallingPrefix(value: string): string {
 	const withoutSeparators = value.replace(/[\s()/.-]/g, '')
