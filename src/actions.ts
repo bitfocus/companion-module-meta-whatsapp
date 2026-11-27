@@ -25,6 +25,7 @@ export type ActionsSchema = {
 			caption: string
 		}
 	}
+	refresh_groups: { options: Record<string, never> }
 	connect: { options: Record<string, never> }
 	disconnect: { options: Record<string, never> }
 	logout: { options: Record<string, never> }
@@ -120,6 +121,14 @@ export function UpdateActions(self: ModuleInstance): void {
 			},
 		},
 
+		refresh_groups: {
+			name: 'Refresh the group list',
+			options: [],
+			callback: async () => {
+				await self.refreshGroups()
+			},
+		},
+
 		connect: {
 			name: 'Connect',
 			options: [],
@@ -162,7 +171,8 @@ function recipientOption(groups: readonly WhatsAppGroup[]): CompanionInputFieldD
 		type: 'dropdown',
 		label: 'Recipient',
 		tooltip:
-			'A group, or a phone number in international format. Groups appear once the connection is online. ' +
+			'A group, or a phone number in international format. Groups appear once the connection is online; ' +
+			'for one created later, run the "Refresh the group list" action. ' +
 			'Leave it on the default to use the recipient from the connection config.',
 		default: '',
 		choices: [

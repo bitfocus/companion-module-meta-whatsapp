@@ -234,6 +234,20 @@ export class WhatsAppClient {
 		})
 	}
 
+	/**
+	 * Re-reads the group list.
+	 *
+	 * The list is read whenever a connection opens, which covers the ordinary
+	 * case. This exists for the group that was created after that, so the user
+	 * does not have to drop a working connection to see it.
+	 *
+	 * @throws Error if not connected.
+	 */
+	async refreshGroups(): Promise<void> {
+		this.#requireOnlineSocket()
+		await this.#loadGroups()
+	}
+
 	#requireOnlineSocket(): WASocket {
 		if (!this.#socket || this.#phase !== 'online') {
 			throw new Error('Not connected to WhatsApp (currently ' + this.#phase + ')')

@@ -43,8 +43,8 @@ offers:
 - **Default recipient** — the one from the connection configuration. This is the default,
   so a button that always writes to the same number needs nothing here.
 - **Every group this account is in**, by name. The list is filled once the connection is
-  `online`, so connect before you build the button. A group created later appears after
-  the next connect.
+  `online`, so connect before you build the button. For a group created after that, run
+  the **Refresh the group list** action once.
 - **Anything you type**, for a person: a phone number in international format
   (`+49 170 1234567`), or a full address such as `4917012345678@s.whatsapp.net`.
 
@@ -67,6 +67,11 @@ file type is allowed and there is no size limit from this module — the file is
 not loaded into memory. Leave the file name empty to use the one from the URL or path;
 fill it in to show the recipient something else, for example `Runplan.pdf` for a file
 stored as `rp_final_v3.pdf`.
+
+**Refresh the group list** — asks WhatsApp again which groups the account belongs to and
+rebuilds the recipient lists. Needed only for a group created after the connection came
+online; the list is read on every connect anyway. The connection has to be `online`. The
+log says how many groups were found.
 
 **Connect** / **Disconnect** — open and close the connection. Disconnecting keeps the
 pairing.
@@ -113,9 +118,10 @@ decode for the preview. The image itself is unaffected. Converting it to PNG or 
 restores the preview.
 
 **No groups in the recipient list.** They are fetched when the connection goes `online`,
-so a connection that is still pairing or offline has none. The connection log says how
-many were found. Note that this lists the groups the linked account is a member of —
-joining a group on the phone is enough, but the account has to be in it.
+so a connection that is still pairing or offline has none. Run **Refresh the group list**
+once the phase is `online`; the connection log then says how many were found. Note that
+this lists the groups the linked account is a member of — joining a group on the phone is
+enough, but the account has to be in it.
 
 **A document arrives with the wrong icon.** The icon comes from the file type, which is
 read from the extension. An unknown extension gets a generic type and a plain icon; the

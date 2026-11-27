@@ -2,7 +2,7 @@
 
 Send WhatsApp messages from a Bitfocus Companion button.
 
-> **Beta, version 0.3.0.** Working and buildable, but not yet proven in a show. Read
+> **Beta, version 0.4.0.** Working and buildable, but not yet proven in a show. Read
 > [Risks](#risks) before you point it at a number you care about.
 
 ## What it does
@@ -20,6 +20,7 @@ Companion.
 | Send message                   | Recipient, Message                      | The message field accepts Companion variables. The recipient is picked from the group list or typed as a phone number; left on the default it uses the default recipient from the connection config. |
 | Send image                     | Recipient, Image, Caption               | The image is an `https://` URL or a path on the machine Companion runs on. JPEG, PNG, GIF and WebP, up to 16 MB. The caption is optional.                                                            |
 | Send document                  | Recipient, Document, File name, Caption | Any file type. The document is an `https://` URL or a path on the machine Companion runs on, and is streamed rather than held in memory. The file name and the caption are optional.                 |
+| Refresh the group list         | —                                       | Re-reads the groups this account belongs to. Only needed for a group created after the connection came online.                                                                                       |
 | Connect                        | —                                       | Opens the connection. Only needed when _Connect automatically_ is off.                                                                                                                               |
 | Disconnect                     | —                                       | Closes the connection but keeps the pairing.                                                                                                                                                         |
 | Log out and unlink this device | —                                       | Unlinks from the account and discards the credentials. The next connect pairs again.                                                                                                                 |
@@ -153,8 +154,10 @@ moving it out into a separate service, would not reach into the Companion side.
   way, because its preview has to be decoded from the bytes.
 - **Groups.** A group is addressed by an id that cannot be derived from anything the
   user knows, so `client.ts` asks WhatsApp for the account's groups when the connection
-  opens and the recipient field offers them by name. The list is refreshed on every
-  connect; a group created afterwards shows up after the next one.
+  opens and the recipient field offers them by name. Companion reads option
+  definitions once per registration, so a new list means re-registering the actions;
+  that is what `#setGroups` does. **Refresh the group list** exists for the group
+  created after the connection came online.
 - **Other media.** Video and audio need `ffmpeg` as a system binary, which a module
   cannot assume is present, so neither is offered. Sending a video file through
   **Send document** works and skips the thumbnail.

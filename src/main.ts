@@ -97,6 +97,24 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		await this.#client?.logout()
 	}
 
+	/**
+	 * Re-reads the groups offered as recipients.
+	 *
+	 * A failure is logged rather than thrown: a button press that cannot reach
+	 * WhatsApp should leave a trace the operator can read.
+	 */
+	async refreshGroups(): Promise<void> {
+		const client = this.#requireClient()
+		if (!client) return
+
+		try {
+			await client.refreshGroups()
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error)
+			this.log('error', `Could not refresh the group list: ${reason}`)
+		}
+	}
+
 	async sendMessage(recipient: string, message: string): Promise<void> {
 		await this.#send(recipient, async (client, target) => {
 			await client.sendText(target, message)
