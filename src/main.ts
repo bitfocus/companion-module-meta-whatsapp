@@ -1,0 +1,178 @@
+import { InstanceBase, InstanceStatus, type SomeCompanionConfigField } from '@companion-module/base'
+import { UpdateActions, type ActionsSchema } from './actions.js'
+import { GetConfigFields, type ModuleConfig, type ModuleSecrets } from './config.js'
+import { UpdateFeedbacks, type FeedbacksSchema } from './feedbacks.js'
+import { UpdatePresets } from './presets.js'
+import { UpgradeScripts } from './upgrades.js'
+import { InitialVariableValues, UpdateVariableDefinitions, type VariablesSchema } from './variables.js'
+import { WhatsAppClient, type ConnectionPhase, type LogLevel } from './whatsapp/client.js'
+
+export { UpgradeScripts }
+
+export type ModuleSchema = {
+	config: ModuleConfig
+	secrets: ModuleSecrets
+	actions: ActionsSchema
+	feedbacks: FeedbacksSchema
+	variables: VariablesSchema
+}
+
+/** How each connection phase is reported in the Companion connections list. */
+const PHASE_STATUS: Record<ConnectionPhase, InstanceStatus> = {
+	offline: InstanceStatus.Disconnected,
+	connecting: InstanceStatus.Connecting,
+	// Pairing is not a misconfiguration: the connection is simply not authenticated yet.
+	pairing: InstanceStatus.AuthenticationFailure,
+	online: InstanceStatus.Ok,
+}
+
+export default class ModuleInstance extends InstanceBase<ModuleSchema> {
+	#config: ModuleConfig = { phoneNumber: '', defaultRecipient: '', autoConnect: false }
+	#client: WhatsAppClient | undefined
+	#messagesSent = 0
+
+	constructor(internal: unknown) {
+		super(internal)
+	}
+
+	get connectionPhase(): ConnectionPhase {
+		return this.#client?.phase ?? 'offline'
+	}
+
+	// --- Companion lifecycle ------------------------------------------------
+
+	async init(config: ModuleConfig, _isFirstInit: boolean, secrets: ModuleSecrets): Promise<void> {
+		this.#config = config
+
+		UpdateActions(this)
+		UpdateFeedbacks(this)
+		UpdatePresets(this)
+		UpdateVariableDefinitions(this)
+		this.setVariableValues(InitialVariableValues())
+
+		this.#startClient(secrets.authState)
+	}
+
+	async destroy(): Promise<void> {
+		await this.#stopClient()
+	}
+
+	/**
+	 * Rebuilds the client, because the phone number it was created with may have
+	 * changed. Credentials are left alone: they belong to the account, not to the
+	 * other settings.
+	 */
+	async configUpdated(config: ModuleConfig, secrets: ModuleSecrets): Promise<void> {
+		this.#config = config
+
+		await this.#stopClient()
+		this.#startClient(secrets.authState)
+	}
+
+	getConfigFields(): SomeCompanionConfigField[] {
+		return GetConfigFields()
+	}
+
+	// --- actions ------------------------------------------------------------
+
+	connect(): void {
+		const client = this.#requireClient()
+		if (client) client.connect()
+	}
+
+	async disconnect(): Promise<void> {
+		await this.#client?.disconnect()
+	}
+
+	async logout(): Promise<void> {
+		await this.#client?.logout()
+	}
+
+	/**
+	 * Sends a message and reports the outcome through the log and the variables.
+	 *
+	 * Failures are not re-thrown: a button press that cannot be delivered should
+	 * leave a trace the operator can read, not an unhandled rejection.
+	 */
+	async sendMessage(recipient: string, message: string): Promise<void> {
+		const client = this.#requireClient()
+		if (!client) return
+
+		const target = recipient.trim() || this.#config.defaultRecipient.trim()
+		if (!target) {
+			this.#reportSendFailure('No recipient given, and no default recipient configured')
+			return
+		}
+
+		try {
+			await client.sendText(target, message)
+			this.#messagesSent += 1
+			this.setVariableValues({ messages_sent: this.#messagesSent, last_error: '' })
+		} catch (error) {
+			this.#reportSendFailure(error instanceof Error ? error.message : String(error))
+		}
+	}
+
+	// --- client wiring ------------------------------------------------------
+
+	#startClient(serializedAuth: string | undefined): void {
+		if (!this.#config.phoneNumber.trim()) {
+			this.updateStatus(InstanceStatus.BadConfig, 'Enter the phone number of the WhatsApp account')
+			return
+		}
+
+		this.#client = new WhatsAppClient({
+			phoneNumber: this.#config.phoneNumber,
+			serializedAuth,
+			events: {
+				onPhaseChange: (phase, detail) => this.#handlePhaseChange(phase, detail),
+				onPairingCode: (code) => this.#handlePairingCode(code),
+				onCredentialsChanged: (serialized) => this.saveConfig(undefined, { authState: serialized }),
+				onSessionReset: () => this.saveConfig(undefined, {}),
+				onLog: (level: LogLevel, message: string) => this.log(level, message),
+			},
+		})
+
+		if (this.#config.autoConnect) this.#client.connect()
+		else this.updateStatus(InstanceStatus.Disconnected, 'Waiting for a Connect action')
+	}
+
+	async #stopClient(): Promise<void> {
+		const client = this.#client
+		this.#client = undefined
+		await client?.disconnect()
+	}
+
+	#handlePhaseChange(phase: ConnectionPhase, detail: string): void {
+		this.updateStatus(PHASE_STATUS[phase], detail)
+		this.setVariableValues({
+			connection_phase: phase,
+			connection_detail: detail,
+			own_number: this.#client?.ownJid ?? '',
+			// The code is only meaningful while pairing is in progress.
+			...(phase === 'pairing' ? {} : { pairing_code: '' }),
+		})
+		this.checkFeedbacks('connection_phase')
+	}
+
+	#handlePairingCode(code: string): void {
+		this.setVariableValues({ pairing_code: code })
+		this.log(
+			'info',
+			`Pairing code: ${code} — enter it in WhatsApp under Settings, Linked devices, Link with phone number`,
+		)
+	}
+
+	/** Reports a client that was never built, which only happens on a bad config. */
+	#requireClient(): WhatsAppClient | undefined {
+		if (!this.#client) {
+			this.log('error', 'No WhatsApp connection configured. Set the phone number in the connection config.')
+		}
+		return this.#client
+	}
+
+	#reportSendFailure(reason: string): void {
+		this.log('error', `Send failed: ${reason}`)
+		this.setVariableValues({ last_error: reason })
+	}
+}

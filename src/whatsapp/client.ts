@@ -1,0 +1,346 @@
+import makeWASocket, { DisconnectReason } from 'baileys'
+import type { WABrowserDescription, WASocket } from 'baileys'
+import { createAuthStore, type AuthStore } from './auth-state.js'
+import { toRecipientJid } from './jid.js'
+
+/**
+ * Wraps Baileys so that the rest of the module never touches it directly.
+ *
+ * Everything specific to the WhatsApp protocol lives here: the socket lifecycle,
+ * reconnection, pairing and credential persistence. The module talks to this class
+ * through {@link WhatsAppClientEvents}, so swapping the underlying library would
+ * not reach into the Companion side of the code.
+ */
+
+/** How the connection presents itself in the list of linked devices. */
+const LINKED_DEVICE: WABrowserDescription = ['Companion', 'Chrome', '1.0.0']
+
+/** Credential writes are frequent; collect them before handing them to Companion. */
+const PERSIST_DELAY_MS = 1_000
+
+const RECONNECT_BASE_DELAY_MS = 2_000
+const RECONNECT_MAX_DELAY_MS = 60_000
+
+export type ConnectionPhase =
+	/** No socket. Either never started, or stopped on purpose. */
+	| 'offline'
+	/** A socket is being established. */
+	| 'connecting'
+	/** Waiting for the pairing code to be entered on the phone. */
+	| 'pairing'
+	/** Logged in and able to send. */
+	| 'online'
+
+export interface WhatsAppClientEvents {
+	/** The connection moved to a new phase. `detail` carries a short reason. */
+	onPhaseChange(phase: ConnectionPhase, detail: string): void
+	/** A pairing code was issued and has to be typed into WhatsApp on the phone. */
+	onPairingCode(code: string): void
+	/** Credentials changed and should be persisted. */
+	onCredentialsChanged(serialized: string): void
+	/** The session ended for good. Stored credentials are now worthless. */
+	onSessionReset(): void
+	/** A message worth putting in the Companion log. */
+	onLog(level: LogLevel, message: string): void
+}
+
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
+
+export interface WhatsAppClientOptions {
+	/** The phone number of the WhatsApp account, in international format. */
+	phoneNumber: string
+	/** Credentials from a previous session, if any. */
+	serializedAuth: string | undefined
+	events: WhatsAppClientEvents
+}
+
+export class WhatsAppClient {
+	readonly #events: WhatsAppClientEvents
+	readonly #phoneNumber: string
+
+	#auth: AuthStore
+	#socket: WASocket | undefined
+	#phase: ConnectionPhase = 'offline'
+
+	/** Set while a shutdown is in progress, so the close handler does not reconnect. */
+	#stopping = false
+	#reconnectAttempt = 0
+	#reconnectTimer: NodeJS.Timeout | undefined
+	#persistTimer: NodeJS.Timeout | undefined
+	/** A pairing code is requested once per socket, not once per QR refresh. */
+	#pairingRequested = false
+
+	constructor(options: WhatsAppClientOptions) {
+		this.#events = options.events
+		this.#phoneNumber = options.phoneNumber
+		this.#auth = this.#createAuthStore(options.serializedAuth)
+	}
+
+	get phase(): ConnectionPhase {
+		return this.#phase
+	}
+
+	/** The account's own JID once logged in, otherwise undefined. */
+	get ownJid(): string | undefined {
+		return this.#auth.state.creds.me?.id
+	}
+
+	/** Opens the connection. Does nothing when a socket already exists. */
+	connect(): void {
+		if (this.#socket) return
+
+		this.#stopping = false
+		this.#openSocket()
+	}
+
+	/** Closes the connection but keeps the credentials, so `connect()` can resume. */
+	async disconnect(): Promise<void> {
+		this.#stopping = true
+		this.#clearReconnectTimer()
+		this.#flushCredentials()
+
+		const socket = this.#socket
+		this.#socket = undefined
+		if (socket) await endQuietly(socket)
+
+		this.#setPhase('offline', 'Disconnected')
+	}
+
+	/**
+	 * Unlinks this device from the WhatsApp account and discards the credentials.
+	 * The next `connect()` starts a fresh pairing.
+	 */
+	async logout(): Promise<void> {
+		this.#stopping = true
+		this.#clearReconnectTimer()
+		this.#clearPersistTimer()
+
+		const socket = this.#socket
+		this.#socket = undefined
+		if (socket) {
+			try {
+				await socket.logout()
+			} catch (error) {
+				this.#events.onLog('warn', 'Logout request failed, dropping the session anyway: ' + describe(error))
+			}
+		}
+
+		this.#resetSession('Logged out')
+	}
+
+	/**
+	 * Sends a text message.
+	 *
+	 * @param recipient Phone number in international format, or a full JID.
+	 * @throws Error if not connected, if the recipient is unusable, or if WhatsApp rejects the message.
+	 */
+	async sendText(recipient: string, text: string): Promise<void> {
+		if (!text.trim()) throw new Error('Refusing to send an empty message')
+
+		const socket = this.#socket
+		if (!socket || this.#phase !== 'online') {
+			throw new Error('Not connected to WhatsApp (currently ' + this.#phase + ')')
+		}
+
+		await socket.sendMessage(toRecipientJid(recipient), { text })
+	}
+
+	// --- socket lifecycle ---------------------------------------------------
+
+	#openSocket(): void {
+		this.#pairingRequested = false
+		this.#setPhase('connecting', 'Connecting')
+
+		const socket = makeWASocket({
+			auth: this.#auth.state,
+			browser: LINKED_DEVICE,
+			logger: createBaileysLogger((level, message) => this.#events.onLog(level, message)),
+			markOnlineOnConnect: false,
+			syncFullHistory: false,
+		})
+		this.#socket = socket
+
+		socket.ev.on('creds.update', () => this.#schedulePersist())
+		socket.ev.on('connection.update', (update) => {
+			if (update.qr) this.#requestPairingCode()
+			if (update.connection === 'open') this.#handleOpened()
+			if (update.connection === 'close') this.#handleClosed(update.lastDisconnect?.error)
+		})
+	}
+
+	#handleOpened(): void {
+		this.#reconnectAttempt = 0
+		this.#schedulePersist()
+		this.#setPhase('online', 'Connected as ' + (this.ownJid ?? 'unknown'))
+	}
+
+	#handleClosed(error: unknown): void {
+		this.#socket = undefined
+		if (this.#stopping) return
+
+		if (disconnectStatusCode(error) === DisconnectReason.loggedOut) {
+			this.#resetSession('WhatsApp ended the session. Pair the device again.')
+			return
+		}
+
+		this.#scheduleReconnect(describe(error))
+	}
+
+	#scheduleReconnect(reason: string): void {
+		const delay = Math.min(RECONNECT_BASE_DELAY_MS * 2 ** this.#reconnectAttempt, RECONNECT_MAX_DELAY_MS)
+		this.#reconnectAttempt += 1
+
+		this.#setPhase('connecting', 'Reconnecting in ' + Math.round(delay / 1000) + 's: ' + reason)
+		this.#clearReconnectTimer()
+		this.#reconnectTimer = setTimeout(() => {
+			this.#reconnectTimer = undefined
+			if (!this.#stopping) this.#openSocket()
+		}, delay)
+	}
+
+	/**
+	 * Asks WhatsApp for a pairing code.
+	 *
+	 * Baileys offers a QR code and a pairing code for linking a device. This module
+	 * uses the pairing code, because an eight character string fits a Companion
+	 * variable and a button, while a QR code would need an image pipeline.
+	 */
+	#requestPairingCode(): void {
+		if (this.#pairingRequested || this.#auth.state.creds.registered) return
+
+		const socket = this.#socket
+		if (!socket) return
+
+		this.#pairingRequested = true
+		socket
+			.requestPairingCode(this.#phoneNumber)
+			.then((code) => {
+				this.#setPhase('pairing', 'Waiting for the pairing code to be entered')
+				this.#events.onPairingCode(code)
+			})
+			.catch((error: unknown) => {
+				this.#pairingRequested = false
+				this.#events.onLog('error', 'Could not request a pairing code: ' + describe(error))
+			})
+	}
+
+	// --- credentials --------------------------------------------------------
+
+	#createAuthStore(serialized: string | undefined): AuthStore {
+		try {
+			return createAuthStore(serialized, () => this.#schedulePersist())
+		} catch (error) {
+			this.#events.onLog('warn', describe(error) + '. Starting a new session.')
+			return createAuthStore(undefined, () => this.#schedulePersist())
+		}
+	}
+
+	#schedulePersist(): void {
+		if (this.#persistTimer) return
+
+		this.#persistTimer = setTimeout(() => {
+			this.#persistTimer = undefined
+			this.#events.onCredentialsChanged(this.#auth.serialize())
+		}, PERSIST_DELAY_MS)
+	}
+
+	#flushCredentials(): void {
+		if (!this.#persistTimer) return
+
+		this.#clearPersistTimer()
+		this.#events.onCredentialsChanged(this.#auth.serialize())
+	}
+
+	#resetSession(reason: string): void {
+		this.#auth = this.#createAuthStore(undefined)
+		this.#pairingRequested = false
+		this.#setPhase('offline', reason)
+		this.#events.onSessionReset()
+	}
+
+	// --- helpers ------------------------------------------------------------
+
+	#setPhase(phase: ConnectionPhase, detail: string): void {
+		this.#phase = phase
+		this.#events.onPhaseChange(phase, detail)
+	}
+
+	#clearReconnectTimer(): void {
+		if (this.#reconnectTimer) clearTimeout(this.#reconnectTimer)
+		this.#reconnectTimer = undefined
+	}
+
+	#clearPersistTimer(): void {
+		if (this.#persistTimer) clearTimeout(this.#persistTimer)
+		this.#persistTimer = undefined
+	}
+}
+
+/** Closing a socket that is already gone throws; that is not worth reporting. */
+async function endQuietly(socket: WASocket): Promise<void> {
+	try {
+		await socket.end(undefined)
+	} catch {
+		// The socket was already closed.
+	}
+}
+
+/**
+ * Reads the HTTP-like status code Baileys attaches to disconnect errors.
+ *
+ * Baileys uses Boom errors, which carry `output.statusCode`. Reading it structurally
+ * keeps the `@hapi/boom` package out of this module's dependencies.
+ */
+function disconnectStatusCode(error: unknown): number | undefined {
+	const output = (error as { output?: { statusCode?: unknown } } | undefined)?.output
+	return typeof output?.statusCode === 'number' ? output.statusCode : undefined
+}
+
+function describe(error: unknown): string {
+	return error instanceof Error ? error.message : String(error)
+}
+
+type LogSink = (level: LogLevel, message: string) => void
+
+/**
+ * The shape Baileys expects for its logger. Declared here rather than imported,
+ * because Baileys does not re-export its `ILogger` type from the package root.
+ */
+interface BaileysLogger {
+	level: string
+	child(bindings: Record<string, unknown>): BaileysLogger
+	trace(obj: unknown, msg?: string): void
+	debug(obj: unknown, msg?: string): void
+	info(obj: unknown, msg?: string): void
+	warn(obj: unknown, msg?: string): void
+	error(obj: unknown, msg?: string): void
+}
+
+/**
+ * Bridges the pino-style logger Baileys expects onto the Companion log.
+ *
+ * Baileys is extremely chatty below `warn`, so trace, debug and info are dropped
+ * rather than forwarded. Its warnings are routine protocol noise and land in the
+ * Companion debug log; only its errors are surfaced as warnings.
+ */
+function createBaileysLogger(sink: LogSink): BaileysLogger {
+	const ignore = (): void => {}
+
+	const logger: BaileysLogger = {
+		level: 'warn',
+		child: () => logger,
+		trace: ignore,
+		debug: ignore,
+		info: ignore,
+		warn: (obj, msg) => sink('debug', formatLogArgs(obj, msg)),
+		error: (obj, msg) => sink('warn', formatLogArgs(obj, msg)),
+	}
+	return logger
+}
+
+/** Pino takes either `(message)` or `(context, message)`; both have to read well. */
+function formatLogArgs(obj: unknown, msg: string | undefined): string {
+	if (msg === undefined) return typeof obj === 'string' ? obj : describe(obj)
+
+	return typeof obj === 'string' ? obj + ' ' + msg : msg + ' ' + describe(obj)
+}
