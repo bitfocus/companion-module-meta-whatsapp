@@ -2,7 +2,7 @@
 
 Send WhatsApp messages from a Bitfocus Companion button.
 
-> **Beta, version 0.5.0.** Working and buildable, but not yet proven in a show. Read
+> **Beta, version 0.5.1.** Working and buildable, but not yet proven in a show. Read
 > [Risks](#risks) before you point it at a number you care about.
 
 ## What it does
@@ -79,18 +79,32 @@ sanctioned, stable and has no ban risk.
 
 ## Licensing
 
-The source in this repository is **MIT** — see [LICENSE](LICENSE).
+Two licences apply to two different things, and both are deliberate.
 
-The _packaged_ module is distributed as **GPL-3.0-only**, which is what
-`companion/manifest.json` declares. Baileys itself is MIT, but it depends on
+**The source in this repository is MIT** — see [LICENSE](LICENSE). This is not a
+preference but a Companion rule: `companion-module-check` rejects a module whose
+`package.json` declares anything else, so that module source stays portable.
+
+**The built `.tgz` is GPL-3.0-only**, which is what `companion/manifest.json` declares.
+Copyleft by inheritance, not by choice: a Companion module ships as one bundle with its
+dependencies compiled in, and Baileys depends on
 [`libsignal`](https://github.com/WhiskeySockets/libsignal-node), which is GPL-3.0 with
-no linking exception. Because a Companion module ships as one bundle containing its
-dependencies, the bundle as a whole has to go out under GPL-3. Anyone reusing this
-repository's source on its own still receives it under MIT.
+no linking exception. Its code really is in the bundle — `SessionCipher` and
+`doDecryptWhisperMessage` are in the shipped `main.js`. A combined work containing
+GPL-3 code goes out under GPL-3.
 
-Practically this means: if you distribute the built `.tgz` to anyone outside your own
-organisation, the corresponding source has to be available to them. A public repository
-satisfies that. Internal use is not distribution and triggers nothing.
+Anyone reusing this repository's own source on its own still receives it under MIT.
+
+### What the package carries
+
+`companion-module-build` generates the `LICENSE` inside the `.tgz` rather than copying
+this repository's one. It is an inventory: a header naming the module and its
+distributed licence, then the full licence text of every package in the bundle,
+including the GPL-3 and libsignal's copyright notice. So the artefact conveys what
+GPL-3 requires without anything being assembled by hand here.
+
+What the repository has to supply is the corresponding source, and being public
+satisfies that. If you hand someone the `.tgz`, point them here.
 
 ## Development
 
