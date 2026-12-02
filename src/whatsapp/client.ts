@@ -4,6 +4,10 @@ import { createAuthStore, type AuthStore } from './auth-state.js'
 import { prepareDocument } from './document.js'
 import { describeImage, loadImage, type ImageDescription } from './image.js'
 import { jidToDigits, toRecipientJid } from './jid.js'
+import { createBaileysLogger, type LogLevel } from './log.js'
+
+// Re-exported so that the rest of the module keeps talking to one façade.
+export type { LogLevel }
 
 /**
  * Wraps Baileys so that the rest of the module never touches it directly.
@@ -66,8 +70,6 @@ export interface WhatsAppClientEvents {
 	/** A message worth putting in the Companion log. */
 	onLog(level: LogLevel, message: string): void
 }
-
-export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
 export interface WhatsAppClientOptions {
 	/**
@@ -333,7 +335,14 @@ export class WhatsAppClient {
 		this.#socket = undefined
 		if (this.#stopping) return
 
-		if (disconnectStatusCode(error) === DisconnectReason.loggedOut) {
+		const status = disconnectStatusCode(error)
+
+		// Named in the log rather than only in the status line, because the code
+		// is the one thing that says what WhatsApp actually objected to, and the
+		// status line is gone as soon as the next reconnect overwrites it.
+		this.#events.onLog('warn', `Connection closed${describeStatus(status)}: ${describe(error)}`)
+
+		if (status === DisconnectReason.loggedOut) {
 			this.#resetSession('WhatsApp ended the session. Pair the device again.')
 			return
 		}
@@ -464,49 +473,17 @@ function describe(error: unknown): string {
 	return error instanceof Error ? error.message : String(error)
 }
 
-type LogSink = (level: LogLevel, message: string) => void
-
 /**
- * The shape Baileys expects for its logger. Declared here rather than imported,
- * because Baileys does not re-export its `ILogger` type from the package root.
- */
-interface BaileysLogger {
-	level: string
-	child(bindings: Record<string, unknown>): BaileysLogger
-	trace(obj: unknown, msg?: string): void
-	debug(obj: unknown, msg?: string): void
-	info(obj: unknown, msg?: string): void
-	warn(obj: unknown, msg?: string): void
-	error(obj: unknown, msg?: string): void
-}
-
-/**
- * Bridges the pino-style logger Baileys expects onto the Companion log.
+ * The disconnect code and the name Baileys gives it, as ` (515 restartRequired)`.
  *
- * Trace and debug are dropped: they carry per-frame protocol detail and would
- * bury everything else. Info and warn are forwarded to the Companion debug log,
- * because that is where the account of a failed pairing lives, and only errors
- * are raised to a warning. Nothing from Baileys is reported as a module error,
- * since the module decides for itself what is fatal.
+ * The name is what makes the number readable without looking it up: 401 means
+ * the session was ended, 403 that WhatsApp refused the account, 515 that a
+ * reconnect is expected and normal right after pairing.
  */
-function createBaileysLogger(sink: LogSink): BaileysLogger {
-	const ignore = (): void => {}
+function describeStatus(status: number | undefined): string {
+	if (status === undefined) return ''
 
-	const logger: BaileysLogger = {
-		level: 'info',
-		child: () => logger,
-		trace: ignore,
-		debug: ignore,
-		info: (obj, msg) => sink('debug', formatLogArgs(obj, msg)),
-		warn: (obj, msg) => sink('debug', formatLogArgs(obj, msg)),
-		error: (obj, msg) => sink('warn', formatLogArgs(obj, msg)),
-	}
-	return logger
-}
+	const name: string | undefined = DisconnectReason[status as DisconnectReason]
 
-/** Pino takes either `(message)` or `(context, message)`; both have to read well. */
-function formatLogArgs(obj: unknown, msg: string | undefined): string {
-	if (msg === undefined) return typeof obj === 'string' ? obj : describe(obj)
-
-	return typeof obj === 'string' ? obj + ' ' + msg : msg + ' ' + describe(obj)
+	return name ? ` (${status} ${name})` : ` (${status})`
 }

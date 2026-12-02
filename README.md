@@ -2,7 +2,7 @@
 
 Send WhatsApp messages from a Bitfocus Companion button.
 
-> **Beta, version 0.5.1.** Working and buildable, but not yet proven in a show. Read
+> **Beta, version 0.5.2.** Working and buildable, but not yet proven in a show. Read
 > [Risks](#risks) before you point it at a number you care about.
 
 ## What it does
@@ -139,6 +139,7 @@ src/
     image.ts         reading images and building their preview
     document.ts      checking a document and naming it
     jid.ts           phone number to WhatsApp address
+    log.ts           bridging Baileys' logger onto the Companion log
 ```
 
 Everything WhatsApp-specific sits behind `whatsapp/client.ts`, which talks to the rest

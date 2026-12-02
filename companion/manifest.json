@@ -5,7 +5,7 @@
 	"name": "meta-whatsapp",
 	"shortname": "WhatsApp",
 	"description": "Send WhatsApp messages, images and documents from a button, using the unofficial multi-device web protocol",
-	"version": "0.5.1",
+	"version": "0.5.2",
 	"isPrerelease": true,
 	"license": "GPL-3.0-only",
 	"repository": "git+https://github.com/vt-media/companion-module-meta-whatsapp.git",
