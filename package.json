@@ -21,7 +21,7 @@
 	},
 	"dependencies": {
 		"@companion-module/base": "~2.2.2",
-		"baileys": "7.0.0-rc14",
+		"baileys": "7.0.0",
 		"jimp": "1.7.0"
 	},
 	"devDependencies": {

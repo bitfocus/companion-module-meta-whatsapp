@@ -67,7 +67,7 @@ anything safety-relevant.
 
 **The protocol moves.** WhatsApp changes the server side without notice. When that
 breaks Baileys, the module stays broken until a new Baileys release _and_ a new module
-release are installed. Baileys 7 is pinned at `7.0.0-rc14`, a release candidate.
+release are installed. Baileys is pinned at `7.0.0`.
 
 **Rate limits are real.** Sending many messages in a short time, or to recipients who
 have never written to this number, is what spam looks like from the outside.
@@ -159,11 +159,13 @@ moving it out into a separate service, would not reach into the Companion side.
 - **Images, and why the preview is built here.** Baileys can derive the preview and the
   dimensions itself, through an optional `sharp` or `jimp`. `sharp` carries native
   binaries a Companion bundle cannot ship for every platform. `jimp` is pure JavaScript
-  and bundles fine, but Baileys 7.0.0-rc14 tests for it with `typeof Jimp === 'object'`
-  while jimp 1.7 exports a class, so it is never detected. `image.ts` therefore uses
-  jimp directly and hands Baileys a finished `jpegThumbnail`, `width` and `height`.
-  That also stops Baileys writing a second temporary copy of the file. If the detection
-  is fixed upstream, this code can go.
+  and bundles fine, but the thumbnail path in Baileys 7.0.0 still tests for it with
+  `typeof lib.jimp?.Jimp === 'object'` while jimp 1.7 exports a class, so it is never
+  detected there. (The dimension path next to it was fixed to `=== 'function'`; the
+  thumbnail one was not.) `image.ts` therefore uses jimp directly and hands Baileys a
+  finished `jpegThumbnail`, `width` and `height`. That also stops Baileys writing a
+  second temporary copy of the file. If the remaining check is fixed upstream, this
+  code can go.
 - **Documents are streamed, images are not.** `document.ts` hands Baileys the URL or
   the path and lets it read from there, so a large file never has to fit in Companion's
   heap and no size limit is imposed beyond WhatsApp's own. An image cannot work that
@@ -188,7 +190,9 @@ moving it out into a separate service, would not reach into the Companion side.
   claims an outdated version: the handshake completes, the registration is read, and
   the connection is then closed with status `405` before any pairing code is issued.
   The version Baileys ships is a constant in its own source, so it goes stale within
-  weeks of a release — rc14's `2.3000.1043857760` is already refused. `client.ts`
+  weeks of a release — rc14's `2.3000.1043857760` was refused outright, which is what
+  made this module reconnect forever, and 7.0.0's `2.3000.1056491763` already trails
+  the live revision on the day it shipped. `client.ts`
   therefore calls `fetchLatestWaWebVersion()` before every connect, which reads the
   live revision from `web.whatsapp.com/sw.js`. If that read fails, Baileys' constant
   is used and the log says so, because a connection made with it will most likely be
