@@ -1,5 +1,5 @@
-import makeWASocket, { Browsers, DisconnectReason } from 'baileys'
-import type { WABrowserDescription, WASocket } from 'baileys'
+import makeWASocket, { Browsers, DisconnectReason, fetchLatestWaWebVersion } from 'baileys'
+import type { WABrowserDescription, WASocket, WAVersion } from 'baileys'
 import { createAuthStore, type AuthStore } from './auth-state.js'
 import { prepareDocument } from './document.js'
 import { describeImage, loadImage, type ImageDescription } from './image.js'
@@ -34,6 +34,9 @@ const PERSIST_DELAY_MS = 1_000
 
 const RECONNECT_BASE_DELAY_MS = 2_000
 const RECONNECT_MAX_DELAY_MS = 60_000
+
+/** How long to wait for WhatsApp to report its current web version before giving up on the read. */
+const VERSION_FETCH_TIMEOUT_MS = 10_000
 
 export type ConnectionPhase =
 	/** No socket. Either never started, or stopped on purpose. */
@@ -94,6 +97,8 @@ export class WhatsAppClient {
 
 	/** Set while a shutdown is in progress, so the close handler does not reconnect. */
 	#stopping = false
+	/** Set while a socket is being opened, because opening now awaits a network read. */
+	#opening = false
 	#reconnectAttempt = 0
 	#reconnectTimer: NodeJS.Timeout | undefined
 	#persistTimer: NodeJS.Timeout | undefined
@@ -143,10 +148,10 @@ export class WhatsAppClient {
 
 	/** Opens the connection. Does nothing when a socket already exists. */
 	connect(): void {
-		if (this.#socket) return
+		if (this.#socket || this.#opening) return
 
 		this.#stopping = false
-		this.#openSocket()
+		void this.#openSocket()
 	}
 
 	/** Closes the connection but keeps the credentials, so `connect()` can resume. */
@@ -278,25 +283,69 @@ export class WhatsAppClient {
 
 	// --- socket lifecycle ---------------------------------------------------
 
-	#openSocket(): void {
+	async #openSocket(): Promise<void> {
 		this.#pairingRequested = false
+		this.#opening = true
 		this.#setPhase('connecting', 'Connecting')
 
-		const socket = makeWASocket({
-			auth: this.#auth.state,
-			browser: LINKED_DEVICE,
-			logger: createBaileysLogger((level, message) => this.#events.onLog(level, message)),
-			markOnlineOnConnect: false,
-			syncFullHistory: false,
-		})
-		this.#socket = socket
+		try {
+			const version = await this.#webVersion()
+			// disconnect() can be called while the version is being read.
+			if (this.#stopping) return
 
-		socket.ev.on('creds.update', () => this.#schedulePersist())
-		socket.ev.on('connection.update', (update) => {
-			if (update.qr) this.#requestPairingCode()
-			if (update.connection === 'open') this.#handleOpened()
-			if (update.connection === 'close') this.#handleClosed(update.lastDisconnect?.error)
+			const socket = makeWASocket({
+				auth: this.#auth.state,
+				browser: LINKED_DEVICE,
+				logger: createBaileysLogger((level, message) => this.#events.onLog(level, message)),
+				markOnlineOnConnect: false,
+				syncFullHistory: false,
+				version,
+			})
+			this.#socket = socket
+
+			socket.ev.on('creds.update', () => this.#schedulePersist())
+			socket.ev.on('connection.update', (update) => {
+				if (update.qr) this.#requestPairingCode()
+				if (update.connection === 'open') this.#handleOpened()
+				if (update.connection === 'close') this.#handleClosed(update.lastDisconnect?.error)
+			})
+		} finally {
+			this.#opening = false
+		}
+	}
+
+	/**
+	 * The WhatsApp Web version this connection claims to be.
+	 *
+	 * WhatsApp refuses a client that announces an outdated version: it completes
+	 * the handshake, reads the registration, and then closes the connection with
+	 * status 405 before any pairing code can be issued. The version Baileys ships
+	 * is a constant in its own source, so it goes stale within weeks of a release
+	 * — rc14 carries 2.3000.1043857760 while WhatsApp Web has moved well past it.
+	 *
+	 * Reading the live version on every connect is therefore not an optimisation
+	 * but the difference between pairing and an endless reconnect loop. The read
+	 * cannot throw: Baileys falls back to its own constant, which is reported as
+	 * a warning because a connection made with it will most likely be refused.
+	 */
+	async #webVersion(): Promise<WAVersion> {
+		const { version, isLatest, error } = await fetchLatestWaWebVersion({
+			// Without a deadline a hung request would hold the connection open
+			// for as long as the server keeps the socket alive.
+			signal: AbortSignal.timeout(VERSION_FETCH_TIMEOUT_MS),
 		})
+
+		if (isLatest) {
+			this.#events.onLog('debug', `Announcing WhatsApp Web version ${version.join('.')}`)
+		} else {
+			this.#events.onLog(
+				'warn',
+				`Could not read the current WhatsApp Web version (${describe(error)}). Falling back to ` +
+					`${version.join('.')}, which WhatsApp is likely to refuse with status 405.`,
+			)
+		}
+
+		return version
 	}
 
 	#handleOpened(): void {
@@ -358,7 +407,7 @@ export class WhatsAppClient {
 		this.#clearReconnectTimer()
 		this.#reconnectTimer = setTimeout(() => {
 			this.#reconnectTimer = undefined
-			if (!this.#stopping) this.#openSocket()
+			if (!this.#stopping) void this.#openSocket()
 		}, delay)
 	}
 

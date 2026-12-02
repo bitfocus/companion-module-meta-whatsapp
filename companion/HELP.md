@@ -101,6 +101,13 @@ stored credentials. The next connect starts a fresh pairing.
 **The phase stays `connecting`.** The module retries on its own with a growing delay, up
 to a minute between attempts. Check `connection_detail` for the reason.
 
+**The connection keeps closing with status `405`, and no pairing code ever appears.**
+WhatsApp is refusing the version the module announces. The module reads the current
+WhatsApp Web version from `web.whatsapp.com` before every connect, so this means that
+read is failing — check that the machine Companion runs on can reach
+`https://web.whatsapp.com`. The log says which version was used and whether it was the
+live one or a stale fallback.
+
 **The phase drops back to `offline` and asks for pairing.** WhatsApp ended the session,
 usually because the device was removed from the phone's linked devices list. Pair again.
 

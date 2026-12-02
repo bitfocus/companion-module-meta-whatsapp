@@ -2,7 +2,7 @@
 
 Send WhatsApp messages from a Bitfocus Companion button.
 
-> **Beta, version 0.5.2.** Working and buildable, but not yet proven in a show. Read
+> **Beta, version 0.5.3.** Working and buildable, but not yet proven in a show. Read
 > [Risks](#risks) before you point it at a number you care about.
 
 ## What it does
@@ -184,6 +184,16 @@ moving it out into a separate service, would not reach into the Companion side.
 - **Other media.** Video and audio need `ffmpeg` as a system binary, which a module
   cannot assume is present, so neither is offered. Sending a video file through
   **Send document** works and skips the thumbnail.
+- **The announced WhatsApp Web version is read live.** WhatsApp refuses a client that
+  claims an outdated version: the handshake completes, the registration is read, and
+  the connection is then closed with status `405` before any pairing code is issued.
+  The version Baileys ships is a constant in its own source, so it goes stale within
+  weeks of a release — rc14's `2.3000.1043857760` is already refused. `client.ts`
+  therefore calls `fetchLatestWaWebVersion()` before every connect, which reads the
+  live revision from `web.whatsapp.com/sw.js`. If that read fails, Baileys' constant
+  is used and the log says so, because a connection made with it will most likely be
+  refused. This is the one piece of the module that depends on a second host being
+  reachable, which is why the read has its own timeout.
 - **The `filesystem` permission.** Declared because Baileys writes the encrypted media
   to a temporary file while uploading it, and because a local image path has to be read.
   Text-only sending needs neither.
