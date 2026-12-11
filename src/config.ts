@@ -1,30 +1,19 @@
 import type { SomeCompanionConfigField } from '@companion-module/base'
 
-/** User facing settings of a connection. */
 export type ModuleConfig = {
-	/** The phone number of the WhatsApp account this connection logs in as. */
 	phoneNumber: string
-	/** Recipient used by actions that leave their recipient field empty. */
 	defaultRecipient: string
-	/** Whether to open the connection as soon as the module starts. */
 	autoConnect: boolean
-	/**
-	 * How long an identical send is treated as an accidental repeat, in seconds.
-	 * Zero turns the guard off.
-	 */
+	/** Zero turns the repeat guard off. */
 	repeatWindowSeconds: number
 }
 
-/**
- * Used when the stored config has no usable window.
- *
- * A connection saved by an earlier version has no value for this field at all,
- * and Companion passes the config through as it was stored. Reading it
- * defensively keeps that case on the intended behaviour instead of on `NaN`.
- */
 export const DEFAULT_REPEAT_WINDOW_SECONDS = 2
 
-/** The configured window in milliseconds, or the default when none is stored. */
+/**
+ * A connection saved by an earlier version has no value for this field at all,
+ * so read it defensively rather than letting it become `NaN`.
+ */
 export function repeatWindowMs(config: ModuleConfig): number {
 	const seconds = Number(config.repeatWindowSeconds)
 
@@ -32,14 +21,11 @@ export function repeatWindowMs(config: ModuleConfig): number {
 }
 
 /**
- * Values Companion stores but never shows.
- *
- * The pairing credentials live here rather than in the config, because Companion
- * reports the whole config object to the web UI but only the key names of the
- * secrets. Anyone who can read these credentials can send messages as the account.
+ * The pairing credentials live in secrets rather than in the config, because
+ * Companion reports the whole config object to the web UI but only the key names
+ * of the secrets. Anyone holding these credentials can send as the account.
  */
 export type ModuleSecrets = {
-	/** The serialized WhatsApp session, as produced by the auth store. */
 	authState?: string
 }
 

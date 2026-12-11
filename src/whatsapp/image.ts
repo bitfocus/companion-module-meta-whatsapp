@@ -1,14 +1,7 @@
 /**
- * Loading images for sending, and building the preview WhatsApp expects.
- *
- * WhatsApp shows a small JPEG preview and reserves space using the image
- * dimensions before the full file is downloaded. Both are sent alongside the
- * image, so both are prepared here.
- *
- * Baileys would derive them itself, but only through an optional image library
- * it fails to detect in the version this module pins, so the module prepares
- * them and hands them over ready-made. That also keeps Baileys from writing a
- * second temporary copy of the file while it tries.
+ * WhatsApp wants a small JPEG preview and the dimensions alongside the image.
+ * Baileys would derive them through an optional image library, but fails to
+ * detect the one this module bundles, so they are prepared here instead.
  */
 
 import { readFile } from 'node:fs/promises'
@@ -28,21 +21,13 @@ export type LoadedImage = {
 }
 
 export type ImageDescription = {
-	/**
-	 * A small JPEG preview, shown until the full image has been downloaded.
-	 * Base64, because that is how it travels in the message.
-	 */
+	/** Base64, because that is how it travels in the message. */
 	jpegThumbnail: string
 	width: number
 	height: number
 }
 
-/**
- * Reads an image from a URL or a path on the Companion machine.
- *
- * @throws Error if the source cannot be read, is too large, or is not an image
- * in a format WhatsApp accepts.
- */
+/** @throws Error if the source cannot be read, is too large, or is not a supported image. */
 export async function loadImage(source: string): Promise<LoadedImage> {
 	const trimmed = source.trim()
 	if (!trimmed) throw new Error('No image given')
@@ -57,11 +42,8 @@ export async function loadImage(source: string): Promise<LoadedImage> {
 }
 
 /**
- * Derives the preview and the dimensions from the image bytes.
- *
- * @throws Error if the format cannot be decoded. WebP, for example, is a format
- * WhatsApp accepts but this module cannot decode. Callers are expected to treat
- * that as a missing preview rather than a failed send.
+ * @throws Error if the format cannot be decoded — WebP, for one. Callers should
+ * treat that as a missing preview rather than a failed send.
  */
 export async function describeImage(bytes: Buffer): Promise<ImageDescription> {
 	const image = await Jimp.read(bytes)
@@ -102,12 +84,7 @@ function toMegabytes(bytes: number): string {
 	return (bytes / 1024 / 1024).toFixed(1)
 }
 
-/**
- * The formats WhatsApp accepts as an image, by their leading bytes.
- *
- * The mimetype is sent with the message. Baileys would otherwise label every
- * image `image/jpeg`, which is wrong for the other three.
- */
+// Detected here because Baileys would otherwise label every image `image/jpeg`.
 const SIGNATURES = [
 	{ mimetype: 'image/jpeg', offset: 0, magic: [0xff, 0xd8, 0xff] },
 	{ mimetype: 'image/png', offset: 0, magic: [0x89, 0x50, 0x4e, 0x47] },

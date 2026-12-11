@@ -6,87 +6,44 @@ import { describeImage, loadImage, type ImageDescription } from './image.js'
 import { jidToDigits, toRecipientJid } from './jid.js'
 import { createBaileysLogger, type LogLevel } from './log.js'
 
-// Re-exported so that the rest of the module keeps talking to one façade.
 export type { LogLevel }
 
-/**
- * Wraps Baileys so that the rest of the module never touches it directly.
- *
- * Everything specific to the WhatsApp protocol lives here: the socket lifecycle,
- * reconnection, pairing and credential persistence. The module talks to this class
- * through {@link WhatsAppClientEvents}, so swapping the underlying library would
- * not reach into the Companion side of the code.
- */
-
-/**
- * How the connection identifies itself while linking.
- *
- * WhatsApp derives the client type from the second entry and shows the pair as
- * "<browser> (<platform>)" during pairing. It refuses descriptors it does not
- * recognise, so this uses a combination Baileys ships itself rather than a
- * custom one — an invented platform name is a plausible cause of the phone
- * reporting that the device could not be added.
- */
+// WhatsApp refuses browser descriptors it does not recognise, so this uses one
+// Baileys ships rather than an invented name.
 const LINKED_DEVICE: WABrowserDescription = Browsers.ubuntu('Chrome')
 
-/** Credential writes are frequent; collect them before handing them to Companion. */
+// Credential writes are frequent; collect them before handing them to Companion.
 const PERSIST_DELAY_MS = 1_000
 
 const RECONNECT_BASE_DELAY_MS = 2_000
 const RECONNECT_MAX_DELAY_MS = 60_000
-
-/** How long to wait for WhatsApp to report its current web version before giving up on the read. */
 const VERSION_FETCH_TIMEOUT_MS = 10_000
 
-export type ConnectionPhase =
-	/** No socket. Either never started, or stopped on purpose. */
-	| 'offline'
-	/** A socket is being established. */
-	| 'connecting'
-	/** Waiting for the pairing code to be entered on the phone. */
-	| 'pairing'
-	/** Logged in and able to send. */
-	| 'online'
+export type ConnectionPhase = 'offline' | 'connecting' | 'pairing' | 'online'
 
-/**
- * A group this account is a member of, as a recipient can be offered.
- *
- * The id cannot be derived from anything the user knows, so it has to come from
- * WhatsApp; the subject is what the user recognises the group by.
- */
 export interface WhatsAppGroup {
 	id: string
 	subject: string
 }
 
 export interface WhatsAppClientEvents {
-	/** The connection moved to a new phase. `detail` carries a short reason. */
 	onPhaseChange(phase: ConnectionPhase, detail: string): void
-	/** The groups this account can post to became known, or changed. */
 	onGroupsChanged(groups: WhatsAppGroup[]): void
-	/** A pairing code was issued and has to be typed into WhatsApp on the phone. */
 	onPairingCode(code: string): void
-	/** Credentials changed and should be persisted. */
 	onCredentialsChanged(serialized: string): void
-	/** The session ended for good. Stored credentials are now worthless. */
+	/** The session ended for good; stored credentials are now worthless. */
 	onSessionReset(): void
-	/** A message worth putting in the Companion log. */
 	onLog(level: LogLevel, message: string): void
 }
 
 export interface WhatsAppClientOptions {
-	/**
-	 * The WhatsApp account's own number, as bare international digits with no `+`
-	 * and no separators. Pairing sends it to WhatsApp as an address, so anything
-	 * else produces a malformed address and a closed connection. Run it through
-	 * `toInternationalDigits` before it gets here.
-	 */
+	/** Bare international digits, no `+` and no separators: see `toInternationalDigits`. */
 	phoneNumber: string
-	/** Credentials from a previous session, if any. */
 	serializedAuth: string | undefined
 	events: WhatsAppClientEvents
 }
 
+/** Wraps Baileys so that the rest of the module never touches it directly. */
 export class WhatsAppClient {
 	readonly #events: WhatsAppClientEvents
 	readonly #phoneNumber: string
@@ -95,16 +52,15 @@ export class WhatsAppClient {
 	#socket: WASocket | undefined
 	#phase: ConnectionPhase = 'offline'
 
-	/** Set while a shutdown is in progress, so the close handler does not reconnect. */
+	/** Set while shutting down, so the close handler does not reconnect. */
 	#stopping = false
-	/** Set while a socket is being opened, because opening now awaits a network read. */
+	/** Set while opening, because opening awaits a network read. */
 	#opening = false
 	#reconnectAttempt = 0
 	#reconnectTimer: NodeJS.Timeout | undefined
 	#persistTimer: NodeJS.Timeout | undefined
-	/** A pairing code is requested once per socket, not once per QR refresh. */
+	/** A code is requested once per socket, not once per QR refresh. */
 	#pairingRequested = false
-	/** Whether any code has been issued yet, so a replacement can be announced. */
 	#pairingCodeIssued = false
 
 	constructor(options: WhatsAppClientOptions) {
@@ -115,16 +71,9 @@ export class WhatsAppClient {
 	}
 
 	/**
-	 * Throws away stored credentials that do not belong to the configured number.
-	 *
-	 * This covers two cases. The configured number was changed, so the old session
-	 * is for a different account. Or the credentials were written by a version of
-	 * this module that stored the number unnormalised, which left an address
-	 * WhatsApp refuses and a connection that could only ever fail. Either way the
-	 * stored session is unusable and a fresh pairing is the only way forward.
-	 *
-	 * Nothing is persisted here: the replacement credentials are saved as soon as
-	 * pairing produces them, which overwrites the stale ones.
+	 * Drops credentials belonging to another number, either because the configured
+	 * number changed or because an older version stored it unnormalised. Both leave
+	 * an address WhatsApp refuses, so a fresh pairing is the only way forward.
 	 */
 	#discardForeignSession(): void {
 		const storedJid = this.#auth.state.creds.me?.id
@@ -146,7 +95,6 @@ export class WhatsAppClient {
 		return this.#auth.state.creds.me?.id
 	}
 
-	/** Opens the connection. Does nothing when a socket already exists. */
 	connect(): void {
 		if (this.#socket || this.#opening) return
 
@@ -167,10 +115,7 @@ export class WhatsAppClient {
 		this.#setPhase('offline', 'Disconnected')
 	}
 
-	/**
-	 * Unlinks this device from the WhatsApp account and discards the credentials.
-	 * The next `connect()` starts a fresh pairing.
-	 */
+	/** Unlinks the device and discards the credentials; the next connect pairs again. */
 	async logout(): Promise<void> {
 		this.#stopping = true
 		this.#clearReconnectTimer()
@@ -189,25 +134,12 @@ export class WhatsAppClient {
 		this.#resetSession('Logged out')
 	}
 
-	/**
-	 * Sends a text message.
-	 *
-	 * @param recipient Phone number in international format, or a full JID.
-	 * @throws Error if not connected, if the recipient is unusable, or if WhatsApp rejects the message.
-	 */
 	async sendText(recipient: string, text: string): Promise<void> {
 		if (!text.trim()) throw new Error('Refusing to send an empty message')
 
 		await this.#requireOnlineSocket().sendMessage(toRecipientJid(recipient), { text })
 	}
 
-	/**
-	 * Sends an image, read from a URL or from a path on the Companion machine.
-	 *
-	 * A caption is optional. An image that cannot be read, or is not in a format
-	 * WhatsApp accepts, fails the send; an image that merely cannot be decoded for
-	 * its preview is still sent.
-	 */
 	async sendImage(recipient: string, source: string, caption: string): Promise<void> {
 		const socket = this.#requireOnlineSocket()
 		const { bytes, mimetype } = await loadImage(source)
@@ -220,15 +152,7 @@ export class WhatsAppClient {
 		})
 	}
 
-	/**
-	 * Sends a document, read from a URL or from a path on the Companion machine.
-	 *
-	 * The file is streamed rather than held in memory, so its size is limited by
-	 * what WhatsApp accepts rather than by Companion.
-	 *
-	 * @param fileName The name to show the recipient, or empty to use the one
-	 * from the source.
-	 */
+	/** The file is streamed, so its size is limited by WhatsApp rather than by Companion. */
 	async sendDocument(recipient: string, source: string, fileName: string, caption: string): Promise<void> {
 		const socket = this.#requireOnlineSocket()
 		const document = await prepareDocument(source, fileName)
@@ -241,15 +165,7 @@ export class WhatsAppClient {
 		})
 	}
 
-	/**
-	 * Re-reads the group list.
-	 *
-	 * The list is read whenever a connection opens, which covers the ordinary
-	 * case. This exists for the group that was created after that, so the user
-	 * does not have to drop a working connection to see it.
-	 *
-	 * @throws Error if not connected.
-	 */
+	/** For a group created after the connection opened; the list is read on every connect. */
 	async refreshGroups(): Promise<void> {
 		this.#requireOnlineSocket()
 		await this.#loadGroups()
@@ -262,13 +178,7 @@ export class WhatsAppClient {
 		return this.#socket
 	}
 
-	/**
-	 * The preview and dimensions, or nothing if the format cannot be decoded.
-	 *
-	 * A missing preview costs the recipient a placeholder until the image has
-	 * downloaded. That is not worth failing a send over, so it is reported in the
-	 * log and the image goes out without one.
-	 */
+	/** A missing preview only costs the recipient a placeholder, so it must not fail the send. */
 	async #describeImageOrWarn(bytes: Buffer, source: string): Promise<Partial<ImageDescription>> {
 		try {
 			return await describeImage(bytes)
@@ -315,23 +225,13 @@ export class WhatsAppClient {
 	}
 
 	/**
-	 * The WhatsApp Web version this connection claims to be.
-	 *
-	 * WhatsApp refuses a client that announces an outdated version: it completes
-	 * the handshake, reads the registration, and then closes the connection with
-	 * status 405 before any pairing code can be issued. The version Baileys ships
-	 * is a constant in its own source, so it goes stale within weeks of a release
-	 * — rc14 carries 2.3000.1043857760 while WhatsApp Web has moved well past it.
-	 *
-	 * Reading the live version on every connect is therefore not an optimisation
-	 * but the difference between pairing and an endless reconnect loop. The read
-	 * cannot throw: Baileys falls back to its own constant, which is reported as
-	 * a warning because a connection made with it will most likely be refused.
+	 * WhatsApp closes the connection with status 405, before any pairing code, if
+	 * the announced version is outdated. The constant Baileys ships goes stale
+	 * within weeks of a release, so the live version is read on every connect.
+	 * The read cannot throw; Baileys falls back to its own constant.
 	 */
 	async #webVersion(): Promise<WAVersion> {
 		const { version, isLatest, error } = await fetchLatestWaWebVersion({
-			// Without a deadline a hung request would hold the connection open
-			// for as long as the server keeps the socket alive.
 			signal: AbortSignal.timeout(VERSION_FETCH_TIMEOUT_MS),
 		})
 
@@ -355,21 +255,13 @@ export class WhatsAppClient {
 		void this.#loadGroups()
 	}
 
-	/**
-	 * Asks WhatsApp which groups this account belongs to.
-	 *
-	 * A group is addressed by an id that cannot be derived from anything the user
-	 * knows, so this list is the only practical way to offer groups as recipients.
-	 * It is not needed for sending, so a failure is reported and otherwise ignored.
-	 */
+	/** Groups are addressed by an id only WhatsApp knows, so the list has to be fetched. */
 	async #loadGroups(): Promise<void> {
 		const socket = this.#socket
 		if (!socket) return
 
 		try {
 			const groups = Object.values(await socket.groupFetchAllParticipating())
-				// A group without a subject is shown by its id, which is at least
-				// selectable. Dropping it would hide a chat the user may need.
 				.map((group) => ({ id: group.id, subject: group.subject || group.id }))
 				.sort((left, right) => left.subject.localeCompare(right.subject))
 
@@ -386,9 +278,7 @@ export class WhatsAppClient {
 
 		const status = disconnectStatusCode(error)
 
-		// Named in the log rather than only in the status line, because the code
-		// is the one thing that says what WhatsApp actually objected to, and the
-		// status line is gone as soon as the next reconnect overwrites it.
+		// In the log as well as the status line, which the next reconnect overwrites.
 		this.#events.onLog('warn', `Connection closed${describeStatus(status)}: ${describe(error)}`)
 
 		if (status === DisconnectReason.loggedOut) {
@@ -411,13 +301,7 @@ export class WhatsAppClient {
 		}, delay)
 	}
 
-	/**
-	 * Asks WhatsApp for a pairing code.
-	 *
-	 * Baileys offers a QR code and a pairing code for linking a device. This module
-	 * uses the pairing code, because an eight character string fits a Companion
-	 * variable and a button, while a QR code would need an image pipeline.
-	 */
+	/** A code rather than a QR, because eight characters fit a Companion variable. */
 	#requestPairingCode(): void {
 		if (this.#pairingRequested || this.#auth.state.creds.registered) return
 
@@ -428,9 +312,7 @@ export class WhatsAppClient {
 		socket
 			.requestPairingCode(this.#phoneNumber)
 			.then((code) => {
-				// Each socket gets its own code and the previous one stops working. If the
-				// user is halfway through typing the old one, the phone will refuse it, so
-				// say plainly that the code has moved on.
+				// Each socket gets its own code and the previous one stops working.
 				if (this.#pairingCodeIssued) {
 					this.#events.onLog('warn', 'The connection restarted, so the earlier pairing code is void. Use the new one.')
 				}
@@ -503,16 +385,11 @@ async function endQuietly(socket: WASocket): Promise<void> {
 	try {
 		await socket.end(undefined)
 	} catch {
-		// The socket was already closed.
+		// Already closed.
 	}
 }
 
-/**
- * Reads the HTTP-like status code Baileys attaches to disconnect errors.
- *
- * Baileys uses Boom errors, which carry `output.statusCode`. Reading it structurally
- * keeps the `@hapi/boom` package out of this module's dependencies.
- */
+/** Read structurally, which keeps `@hapi/boom` out of this module's dependencies. */
 function disconnectStatusCode(error: unknown): number | undefined {
 	const output = (error as { output?: { statusCode?: unknown } } | undefined)?.output
 	return typeof output?.statusCode === 'number' ? output.statusCode : undefined
@@ -522,13 +399,7 @@ function describe(error: unknown): string {
 	return error instanceof Error ? error.message : String(error)
 }
 
-/**
- * The disconnect code and the name Baileys gives it, as ` (515 restartRequired)`.
- *
- * The name is what makes the number readable without looking it up: 401 means
- * the session was ended, 403 that WhatsApp refused the account, 515 that a
- * reconnect is expected and normal right after pairing.
- */
+/** The code and the name Baileys gives it, as ` (515 restartRequired)`. */
 function describeStatus(status: number | undefined): string {
 	if (status === undefined) return ''
 

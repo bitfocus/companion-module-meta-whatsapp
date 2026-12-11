@@ -46,10 +46,6 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 	#groups: WhatsAppGroup[] = []
 	readonly #repeats = new RepeatGuard()
 
-	constructor(internal: unknown) {
-		super(internal)
-	}
-
 	get connectionPhase(): ConnectionPhase {
 		return this.#client?.phase ?? 'offline'
 	}
@@ -110,12 +106,6 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		await this.#client?.logout()
 	}
 
-	/**
-	 * Re-reads the groups offered as recipients.
-	 *
-	 * A failure is logged rather than thrown: a button press that cannot reach
-	 * WhatsApp should leave a trace the operator can read.
-	 */
 	async refreshGroups(): Promise<void> {
 		const client = this.#requireClient()
 		if (!client) return
@@ -134,14 +124,12 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		})
 	}
 
-	/** Sends an image from a URL or a path on the Companion machine. */
 	async sendImage(recipient: string, source: string, caption: string): Promise<void> {
 		await this.#send(recipient, ['image', source, caption], async (client, target) => {
 			await client.sendImage(target, source, caption)
 		})
 	}
 
-	/** Sends a document from a URL or a path on the Companion machine. */
 	async sendDocument(recipient: string, source: string, fileName: string, caption: string): Promise<void> {
 		await this.#send(recipient, ['document', source, fileName, caption], async (client, target) => {
 			await client.sendDocument(target, source, fileName, caption)
@@ -149,15 +137,9 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 	}
 
 	/**
-	 * Resolves the recipient, performs a send and reports the outcome through the
-	 * log and the variables.
-	 *
-	 * Failures are not re-thrown: a button press that cannot be delivered should
-	 * leave a trace the operator can read, not an unhandled rejection.
-	 *
-	 * @param content What is being sent, as the parts that make it distinct. Two
-	 * sends with the same parts to the same recipient are the same message, which
-	 * is how an accidental second button press is recognised.
+	 * Failures are logged rather than re-thrown, so a button press that cannot be
+	 * delivered leaves a trace instead of an unhandled rejection. `content` is the
+	 * parts that make a send distinct, which is how a double press is recognised.
 	 */
 	async #send(
 		recipient: string,
@@ -173,8 +155,7 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 			return
 		}
 
-		// A separator that cannot occur in any of the parts, so two different
-		// messages cannot produce the same key by running into each other.
+		// A separator that cannot occur in any part, so two sends cannot collide.
 		const key = [target, ...content].join('\u0000')
 		if (this.#repeats.isRepeat(key, repeatWindowMs(this.#config))) {
 			this.log('warn', 'Skipped an identical message sent moments ago. Change the repeat window in the config.')
@@ -217,13 +198,9 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 	}
 
 	/**
-	 * Validates the configured phone number and reduces it to the digits WhatsApp
-	 * expects, or reports a configuration error and returns undefined.
-	 *
-	 * Pairing sends this number to WhatsApp as an address. A number that still has
-	 * its `+` or its spaces produces a malformed address, which WhatsApp answers by
-	 * closing the connection — so it has to be rejected here, where the user can see
-	 * why, rather than becoming an endless reconnect.
+	 * Pairing sends this number to WhatsApp as an address, so a `+` or a space in it
+	 * means a closed connection. Rejected here, where the user can see why, rather
+	 * than becoming an endless reconnect.
 	 */
 	#readOwnNumber(): string | undefined {
 		if (!this.#config.phoneNumber.trim()) {
@@ -259,12 +236,7 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		this.checkFeedbacks('connection_phase')
 	}
 
-	/**
-	 * Replaces the groups offered as recipients.
-	 *
-	 * The actions are rebuilt, because the group list is part of their option
-	 * definitions and Companion reads those once per registration.
-	 */
+	/** The actions are rebuilt because the group list is part of their options. */
 	#setGroups(groups: WhatsAppGroup[]): void {
 		this.#groups = groups
 		UpdateActions(this)
@@ -278,7 +250,7 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		)
 	}
 
-	/** Reports a client that was never built, which only happens on a bad config. */
+	/** A missing client only happens on a bad config. */
 	#requireClient(): WhatsAppClient | undefined {
 		if (!this.#client) {
 			this.log('error', 'No WhatsApp connection configured. Set the phone number in the connection config.')

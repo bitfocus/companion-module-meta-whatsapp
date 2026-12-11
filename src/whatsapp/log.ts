@@ -1,16 +1,11 @@
 /**
- * Bridging Baileys' logger onto the Companion log.
- *
- * Baileys logs through a pino-shaped interface, which takes either a message or
- * a context object and a message. Rendering that context is the whole job here,
- * and it is the job this module got wrong for five releases: a plain object
- * stringifies to the literal text `[object Object]`, so every reason Baileys
- * gave for a failed connection reached the operator as that and nothing else.
+ * Bridges Baileys' pino-shaped logger onto the Companion log. Rendering the
+ * context object is the whole job: stringifying it yields `[object Object]`,
+ * which is how the reason for a failed connection gets lost.
  */
 
 import { inspect } from 'node:util'
 
-/** The Companion log levels this module uses. */
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
 export type LogSink = (level: LogLevel, message: string) => void
@@ -30,13 +25,8 @@ export interface BaileysLogger {
 }
 
 /**
- * Builds the logger handed to Baileys.
- *
- * Trace and debug are dropped: they carry per-frame protocol detail and would
- * bury everything else. Info and warn are forwarded to the Companion debug log,
- * because that is where the account of a failed pairing lives, and only errors
- * are raised to a warning. Nothing from Baileys is reported as a module error,
- * since the module decides for itself what is fatal.
+ * Trace and debug carry per-frame protocol detail and are dropped. Nothing from
+ * Baileys becomes a module error, because the module decides what is fatal.
  */
 export function createBaileysLogger(sink: LogSink): BaileysLogger {
 	const ignore = (): void => {}
@@ -60,16 +50,11 @@ export function formatLogArgs(obj: unknown, msg: string | undefined): string {
 	return typeof obj === 'string' ? obj + ' ' + msg : msg + ' ' + describeContext(obj)
 }
 
-/** How much of one log context is kept, so a protocol dump cannot bury the log. */
 export const MAX_LOG_CONTEXT = 1_000
 
 /**
- * Renders the context object pino passes alongside a message.
- *
- * Anything that is not already a string goes through `inspect`, which keeps the
- * content of an object, follows nesting a few levels and survives a circular
- * reference. The result is capped: Baileys passes whole protocol nodes and
- * stack traces, and an uncapped one would push everything else out of view.
+ * `inspect` keeps the content, follows nesting and survives a circular reference.
+ * The cap matters because Baileys passes whole protocol nodes and stack traces.
  */
 export function describeContext(value: unknown): string {
 	if (typeof value === 'string') return value

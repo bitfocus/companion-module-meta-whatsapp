@@ -2,17 +2,10 @@ import { BufferJSON, initAuthCreds, proto } from 'baileys'
 import type { AuthenticationCreds, AuthenticationState, SignalDataSet, SignalDataTypeMap } from 'baileys'
 
 /**
- * Keeps the WhatsApp pairing credentials in memory and hands them out as a string
- * the caller can persist wherever it likes.
- *
  * Baileys ships `useMultiFileAuthState`, which writes one file per Signal key. A
- * Companion module has no data directory of its own, so this store keeps the same
- * data in memory and serialises all of it at once. Companion then holds the result
- * in the connection's secrets, which keeps the credentials out of the web UI and
- * removes the need for the `filesystem` runtime permission.
- *
- * Buffers survive the round trip through `BufferJSON`, Baileys' own replacer and
- * reviver pair.
+ * Companion module has no data directory of its own, so this keeps the same data
+ * in memory and serialises it in one go for the connection's secrets. Buffers
+ * survive the round trip through `BufferJSON`, Baileys' own replacer and reviver.
  */
 
 /** A Signal key store flattened to `type -> id -> value`. */
@@ -26,17 +19,13 @@ interface PersistedAuth {
 }
 
 export interface AuthStore {
-	/** The state object to hand to `makeWASocket`. */
 	readonly state: AuthenticationState
-	/** The full state as a string, ready to be persisted. */
 	serialize(): string
 }
 
 /**
- * Builds an auth store, either empty or restored from a previous `serialize()`.
- *
- * `onChange` fires whenever the Signal key store is written to. Credential changes
- * are not covered here — Baileys reports those through its own `creds.update` event.
+ * `onChange` fires on writes to the Signal key store only; Baileys reports
+ * credential changes through its own `creds.update` event.
  *
  * @throws Error if `serialized` is present but cannot be read.
  */
@@ -99,12 +88,8 @@ function readKeys<T extends keyof SignalDataTypeMap>(
 }
 
 /**
- * App state sync keys are protobuf messages. They serialise to plain objects, so
- * they have to be turned back into protobuf instances before Baileys uses them.
- * This mirrors what `useMultiFileAuthState` does on read.
- *
- * The return type is `unknown` because protobuf construction carries no type
- * information; the single cast back sits at the call site above.
+ * App state sync keys are protobuf messages that serialise to plain objects, so
+ * they have to be rebuilt before Baileys uses them, as `useMultiFileAuthState` does.
  */
 function reviveAppStateSyncKey(value: unknown): unknown {
 	return proto.Message.AppStateSyncKeyData.fromObject(value as object)

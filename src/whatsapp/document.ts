@@ -1,41 +1,24 @@
 /**
- * Preparing a document for sending.
- *
- * Unlike an image, a document is not read into memory here: Baileys accepts a
- * URL or a path and streams from it, so a large file never has to fit in
- * Companion's heap. What this module adds is the two things WhatsApp shows the
- * recipient and Baileys cannot derive on its own: the file name under the icon,
- * and the mimetype that picks the icon.
+ * A document is not read into memory: Baileys streams from the URL or path. What
+ * it cannot derive on its own is the name WhatsApp shows and the mimetype that
+ * picks the icon, so both are prepared here.
  */
 
 import { stat } from 'node:fs/promises'
 
-/**
- * What Baileys needs to send the document.
- *
- * `url` is passed through unchanged: Baileys reads an `http://` or `https://`
- * value over the network and anything else as a path on this machine.
- */
+/** `url` is passed to Baileys unchanged: `http(s)://` is fetched, anything else is a path. */
 export type PreparedDocument = {
 	url: string
 	mimetype: string
 	fileName: string
 }
 
-/**
- * Checks the source and derives the name and mimetype.
- *
- * @param source An `https://` URL, or a path on the machine Companion runs on.
- * @param fileName The name to show, or empty to use the one from the source.
- * @throws Error if no source was given, or if a local path cannot be read.
- */
+/** @throws Error if no source was given, or if a local path cannot be read. */
 export async function prepareDocument(source: string, fileName: string): Promise<PreparedDocument> {
 	const url = source.trim()
 	if (!url) throw new Error('No document given')
 
-	// A URL is left to Baileys, which reports what the server answered. A local
-	// path is checked here, because the alternative is a bare ENOENT from deep
-	// inside the upload.
+	// Checked here, because the alternative is a bare ENOENT from inside the upload.
 	if (!isHttpUrl(url)) await assertReadableFile(url)
 
 	const nameFromSource = fileNameOf(url)
@@ -63,13 +46,7 @@ async function assertReadableFile(path: string): Promise<void> {
 	if (!info.isFile()) throw new Error(`"${path}" is not a file`)
 }
 
-/**
- * The last segment of a path or URL, which is what WhatsApp shows as the name.
- *
- * Both separators are accepted regardless of the platform, so a Windows path
- * still yields a name when the module runs elsewhere. A query string is dropped:
- * it belongs to the request, not to the file.
- */
+/** Both separators are accepted on every platform; a query string belongs to the request. */
 function fileNameOf(source: string): string {
 	const [withoutQuery = ''] = source.split(/[?#]/)
 	const segments = withoutQuery.split(/[/\\]/)
@@ -87,14 +64,8 @@ function decodeSafely(value: string): string {
 	}
 }
 
-/**
- * The mimetype WhatsApp uses to choose the icon and the preview it offers.
- *
- * Baileys requires one for a document and derives nothing from the file, so an
- * unknown extension becomes the generic type rather than a wrong guess. The list
- * covers what gets sent from a control surface; anything else still sends, just
- * with a plain icon.
- */
+// Baileys requires a mimetype and derives none itself. An unknown extension gets
+// the generic type rather than a wrong guess, and still sends.
 const MIMETYPES: Record<string, string> = {
 	pdf: 'application/pdf',
 	txt: 'text/plain',
