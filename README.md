@@ -31,38 +31,3 @@ If none of that is acceptable, use Meta's official
 [WhatsApp Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api) instead.
 It costs money per conversation and requires pre-approved message templates, but it is
 sanctioned, stable and has no ban risk.
-
-## Licensing
-
-Two licences apply to two different things.
-
-**The source in this repository is MIT** — see [LICENSE](LICENSE). Companion requires
-module source to be MIT so that it stays portable.
-
-**The built `.tgz` is GPL-3.0-only**, which is what `companion/manifest.json` declares.
-Copyleft by inheritance, not by choice: a module ships as one bundle with its
-dependencies compiled in, and Baileys depends on
-[`libsignal`](https://github.com/WhiskeySockets/libsignal-node), which is GPL-3.0 with
-no linking exception.
-
-`companion-module-build` generates the `LICENSE` inside the `.tgz`: an inventory of
-every bundled package's full licence text. The artefact therefore conveys what GPL-3
-requires without anything being assembled by hand. What this repository supplies is the
-corresponding source, and being public satisfies that.
-
-Anyone reusing this repository's own source on its own still receives it under MIT.
-
-## Development
-
-Requires Node.js 26 and Yarn 4. Without a global Yarn, prefix the commands with
-`corepack`.
-
-```sh
-yarn install
-yarn build        # compile to dist/
-yarn lint
-yarn package      # build and produce the installable .tgz
-```
-
-Everything WhatsApp-specific sits behind `src/whatsapp/client.ts`, which talks to the
-rest of the module through a small event interface.
