@@ -2,8 +2,8 @@
 
 Send WhatsApp messages from a Bitfocus Companion button.
 
-> **Beta, version 0.5.3.** Working and buildable, but not yet proven in a show. Read
-> [Risks](#risks) before you point it at a number you care about.
+> **Version 1.0.0.** Feature-complete and in use, but not yet proven over a long run.
+> Read [Risks](#risks) before you point it at a number you care about.
 
 ## What it does
 

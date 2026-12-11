@@ -1,6 +1,6 @@
 {
 	"name": "companion-module-meta-whatsapp",
-	"version": "0.5.3",
+	"version": "1.0.0",
 	"main": "dist/main.js",
 	"type": "module",
 	"scripts": {
@@ -13,7 +13,7 @@
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/vt-media/companion-module-meta-whatsapp.git"
+		"url": "git+https://github.com/bitfocus/companion-module-meta-whatsapp.git"
 	},
 	"engines": {
 		"node": "^26",
