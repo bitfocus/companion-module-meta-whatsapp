@@ -22,7 +22,7 @@
 	"dependencies": {
 		"@companion-module/base": "~2.2.2",
 		"baileys": "7.2.1",
-		"jimp": "1.7.0"
+		"jimp": "2.3.0"
 	},
 	"devDependencies": {
 		"@companion-module/tools": "^3.1.1",
