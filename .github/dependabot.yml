@@ -1,0 +1,32 @@
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+
+    # package.json has no "private": true and names a "main", so Dependabot's own
+    # heuristic reads this as a library and would widen the version ranges. Every
+    # dependency here is pinned exactly on purpose, and increase keeps it that way
+    # by replacing the pin rather than turning it into a range.
+    versioning-strategy: increase
+
+    # The same three days as npmMinimalAgeGate in .yarnrc.yml, so Dependabot never
+    # proposes a release that yarn would then refuse to install.
+    cooldown:
+      default-days: 3
+
+    # baileys, jimp and @companion-module/base decide whether the module still
+    # works, so each gets its own pull request. Everything else only builds it and
+    # can arrive in one.
+    groups:
+      dev-dependencies:
+        dependency-type: development
+
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
