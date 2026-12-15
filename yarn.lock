@@ -5,7 +5,7 @@ __metadata:
   version: 10
   cacheKey: 10c0
 
-"@borewit/text-codec@npm:^0.2.2, @borewit/text-codec@npm:^0.2.3":
+"@borewit/text-codec@npm:^0.2.3":
   version: 0.2.3
   resolution: "@borewit/text-codec@npm:0.2.3"
   checksum: 10c0/535ead5e89ca7c4493e243ba63c8504587502c23417e4effc034a16e6092009b05de6333f4f3a47f795563663cbef7ed34564f08555fb288bc04e6fb27a25e34
@@ -1120,34 +1120,45 @@ __metadata:
   languageName: node
   linkType: hard
 
-"baileys@npm:7.0.0":
-  version: 7.0.0
-  resolution: "baileys@npm:7.0.0"
+"baileys-core@npm:^0.6.1":
+  version: 0.6.1
+  resolution: "baileys-core@npm:0.6.1"
+  checksum: 10c0/8dcab4ebb74760694866fe86250b47f23be8945beeb13811e56eaa878aa34408cd45111e5dbba9d99fb7e164b23ee51935c664e153965d7ad3ae297865516001
+  languageName: node
+  linkType: hard
+
+"baileys@npm:7.2.1":
+  version: 7.2.1
+  resolution: "baileys@npm:7.2.1"
   dependencies:
     "@cacheable/node-cache": "npm:^1.4.0"
     "@hapi/boom": "npm:^9.1.3"
     async-mutex: "npm:^0.5.0"
-    libsignal: "npm:^6.0.0"
+    baileys-core: "npm:^0.6.1"
+    libsignal: "npm:^7.0.1"
+    long: "npm:^5.2.3"
     lru-cache: "npm:^11.1.0"
-    music-metadata: "npm:^11.12.3"
-    p-queue: "npm:^9.0.0"
     pino: "npm:^9.6"
-    protobufjs: "npm:^7.5.6"
-    whatsapp-rust-bridge: "npm:0.5.4"
-    ws: "npm:^8.13.0"
+    protococktail: "npm:^3.1058448691.0"
+    ws: "npm:^8.21.0"
   peerDependencies:
-    audio-decode: ^2.1.3
+    audio-decode: ^2.1.3 || ^3.0.0 || ^4.0.0
+    better-sqlite3: ^11.0.0 || ^12.11.1
     jimp: ^1.6.1
-    link-preview-js: ^3.0.0
+    link-preview-js: ^3.0.0 || ^4.0.4
     sharp: "*"
   peerDependenciesMeta:
     audio-decode:
+      optional: true
+    better-sqlite3:
       optional: true
     jimp:
       optional: true
     link-preview-js:
       optional: true
-  checksum: 10c0/ec1e4dbfcd807a9858cc0699072a5f23723adaa731bdc6b8812f458e829576a7b94f7061c51ee32fb64071abe5adddfe1268e4f521273c887bc6e4dea19d60d7
+    sharp:
+      optional: true
+  checksum: 10c0/926be8496ba02faed7c49e51a87601918070d005654a9ed348b93d5a94a61b999ba411ee7f6f655c717cb235fdf177b7a442702b7298dc015a6bad8a0aba74fb
   languageName: node
   linkType: hard
 
@@ -1208,7 +1219,7 @@ __metadata:
     "@companion-module/base": "npm:~2.2.2"
     "@companion-module/tools": "npm:^3.1.1"
     "@types/node": "npm:^26.6.4"
-    baileys: "npm:7.0.0"
+    baileys: "npm:7.2.1"
     eslint: "npm:^10.12.0"
     jimp: "npm:1.7.0"
     prettier: "npm:^3.9.9"
@@ -1218,13 +1229,6 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"content-type@npm:^2.1.0":
-  version: 2.1.0
-  resolution: "content-type@npm:2.1.0"
-  checksum: 10c0/f5d420f55fd0c7a7f7cbae9637777ce67a074aa79b489d8d9fee8599089592b5f8bb194e1d6885741fee20271034baca0d68d5419535b52d070c4f7e39f4b448
-  languageName: node
-  linkType: hard
-
 "cross-spawn@npm:^7.0.6":
   version: 7.1.2
   resolution: "cross-spawn@npm:7.1.2"
@@ -1233,13 +1237,6 @@ __metadata:
     shebang-command: "npm:^2.0.0"
     which: "npm:^2.0.1"
   checksum: 10c0/cecdc14aceff68436dd7472d0a64dc26c7e60bdd976089380c0ec2fccb8fe6ac31a9c4832f573f28b4b6e4c8c091baae8ea93ce4254ad26934b590cad26680d1
-  languageName: node
-  linkType: hard
-
-"curve25519-js@npm:^0.0.4":
-  version: 0.0.4
-  resolution: "curve25519-js@npm:0.0.4"
-  checksum: 10c0/5b6c3a0dcaf045588aa78c2d1113310bf93fda9c59bd533b2a06da807024eec92feb39b203d1db9c09eda94bba1252d507fb3901283d32898e43090546785ddd
   languageName: node
   linkType: hard
 
@@ -1563,13 +1560,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eventemitter3@npm:^5.0.4":
-  version: 5.0.4
-  resolution: "eventemitter3@npm:5.0.4"
-  checksum: 10c0/575b8cac8d709e1473da46f8f15ef311b57ff7609445a7c71af5cd42598583eee6f098fa7a593e30f27e94b8865642baa0689e8fa97c016f742abdb3b1bf6d9a
-  languageName: node
-  linkType: hard
-
 "exif-parser@npm:^0.1.12":
   version: 0.1.12
   resolution: "exif-parser@npm:0.1.12"
@@ -1626,7 +1616,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"file-type@npm:^21.3.3, file-type@npm:^21.3.4":
+"file-type@npm:^21.3.3":
   version: 21.3.4
   resolution: "file-type@npm:21.3.4"
   dependencies:
@@ -1905,13 +1895,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"libsignal@npm:^6.0.0":
-  version: 6.0.0
-  resolution: "libsignal@npm:6.0.0"
+"libsignal@npm:^7.0.1":
+  version: 7.0.1
+  resolution: "libsignal@npm:7.0.1"
   dependencies:
-    curve25519-js: "npm:^0.0.4"
-    protobufjs: "npm:^7.5.5"
-  checksum: 10c0/111675e3834641f4c4635c7ad4a6a03a92d24a3a8e9b1c517479de9d3a6ae68abe71af16c25a9d669a3c71b5b6c5cc30d5d45df160beb0010505118dcc3f966c
+    baileys-core: "npm:^0.6.1"
+  checksum: 10c0/a6e5a93be6f5a39d7447ddb4c1b237194d5c6b15ba84461963f195414e82a0332fcb871b170f4daccdce92b0eafdd26766012c618afb019e659fdc6ca46651c8
   languageName: node
   linkType: hard
 
@@ -1933,7 +1922,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"long@npm:^5.3.2":
+"long@npm:^5.2.3, long@npm:^5.3.2":
   version: 5.3.2
   resolution: "long@npm:5.3.2"
   checksum: 10c0/7130fe1cbce2dca06734b35b70d380ca3f70271c7f8852c922a7c62c86c4e35f0c39290565eca7133c625908d40e126ac57c02b1b1a4636b9457d77e1e60b981
@@ -1944,13 +1933,6 @@ __metadata:
   version: 11.5.3
   resolution: "lru-cache@npm:11.5.3"
   checksum: 10c0/2ad9bce6343a3544a1fd15364d8b35609aa52b2593d21fdc4877cabfe003b0f3deca4f9d6e9d13262f06e9e3d159de45c0a2f3edfc3adb46192333b5f146d8ed
-  languageName: node
-  linkType: hard
-
-"media-typer@npm:^2.0.0":
-  version: 2.0.0
-  resolution: "media-typer@npm:2.0.0"
-  checksum: 10c0/8b404e5e16dff1d83a211b23811425be7b33b32fc8ae0fdae757572ba54a05e7e3f6074af283a29d5f2b55920c4c321d54d7fa36703cd460f392e98c68cf09ff
   languageName: node
   linkType: hard
 
@@ -1993,24 +1975,6 @@ __metadata:
   version: 2.1.3
   resolution: "ms@npm:2.1.3"
   checksum: 10c0/d924b57e7312b3b63ad21fc5b3dc0af5e78d61a1fc7cfb5457edaf26326bf62be5307cc87ffb6862ef1c2b33b0233cdb5d4f01c4c958cc0d660948b65a287a48
-  languageName: node
-  linkType: hard
-
-"music-metadata@npm:^11.12.3":
-  version: 11.16.1
-  resolution: "music-metadata@npm:11.16.1"
-  dependencies:
-    "@borewit/text-codec": "npm:^0.2.2"
-    "@tokenizer/token": "npm:^0.3.0"
-    content-type: "npm:^2.1.0"
-    debug: "npm:^4.4.3"
-    file-type: "npm:^21.3.4"
-    media-typer: "npm:^2.0.0"
-    strtok3: "npm:^10.3.5"
-    token-types: "npm:^6.1.2"
-    uint8array-extras: "npm:^1.5.0"
-    win-guid: "npm:^0.2.1"
-  checksum: 10c0/44722a24c03b5e3d91b44b41a455b8d246f7daf7587e2fbed005ecfad74d7db7ea3a68e3df9eb2b6769de65e737ff13a7c0bf57416c1af0c5eec9b13027c8984
   languageName: node
   linkType: hard
 
@@ -2082,23 +2046,6 @@ __metadata:
   dependencies:
     p-limit: "npm:^4.0.0"
   checksum: 10c0/d72fa2f41adce59c198270aa4d3c832536c87a1806e0f69dffb7c1a7ca998fb053915ca833d90f166a8c082d3859eabfed95f01698a3214c20df6bb8de046312
-  languageName: node
-  linkType: hard
-
-"p-queue@npm:^9.0.0":
-  version: 9.3.5
-  resolution: "p-queue@npm:9.3.5"
-  dependencies:
-    eventemitter3: "npm:^5.0.4"
-    p-timeout: "npm:^7.0.0"
-  checksum: 10c0/44652095edcf36e44bafda8fd6bb6be2d96e1fc05982f0f26afd768e0b07e228dc206b07b3c303771494cecfd28e5797f8e8771c9d5db280561e031fbfcb57a5
-  languageName: node
-  linkType: hard
-
-"p-timeout@npm:^7.0.0":
-  version: 7.0.2
-  resolution: "p-timeout@npm:7.0.2"
-  checksum: 10c0/26595bbda27361a15231a82d8d3ef4f277bb3e9647aaa4a554b90012d03d22aaf28165b60afffe9425fb1326bd40b93f145d76eb23adb6b76d07d5f5d4c7964a
   languageName: node
   linkType: hard
 
@@ -2265,7 +2212,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"protobufjs@npm:^7.5.5, protobufjs@npm:^7.5.6":
+"protobufjs@npm:^7.6.5":
   version: 7.6.6
   resolution: "protobufjs@npm:7.6.6"
   dependencies:
@@ -2281,6 +2228,16 @@ __metadata:
     "@types/node": "npm:>=13.7.0"
     long: "npm:^5.3.2"
   checksum: 10c0/6c0dc6d4a2801825e39417bc116297d5261c0cf28892a5e28adafc13432331c0cb75603bbe50ad6f2715f3b0a9ce2896591ad6b51fdc8eae2d05b9ac2e4a8ec1
+  languageName: node
+  linkType: hard
+
+"protococktail@npm:^3.1058448691.0":
+  version: 3.1058448691.0
+  resolution: "protococktail@npm:3.1058448691.0"
+  dependencies:
+    long: "npm:^5.2.3"
+    protobufjs: "npm:^7.6.5"
+  checksum: 10c0/e2b649defc86cc94958d8c0aac93fe13975f39f672477ef2e87ba776b60b2e84fda090c9a4c7bc3fd93acd2fe43b92307b917aba7b9fe7f9bcba15f8345ea70e
   languageName: node
   linkType: hard
 
@@ -2419,7 +2376,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"strtok3@npm:^10.3.4, strtok3@npm:^10.3.5":
+"strtok3@npm:^10.3.4":
   version: 10.8.0
   resolution: "strtok3@npm:10.8.0"
   dependencies:
@@ -2484,7 +2441,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"token-types@npm:^6.1.1, token-types@npm:^6.1.2":
+"token-types@npm:^6.1.1":
   version: 6.2.0
   resolution: "token-types@npm:6.2.0"
   dependencies:
@@ -2555,7 +2512,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"uint8array-extras@npm:^1.4.0, uint8array-extras@npm:^1.5.0":
+"uint8array-extras@npm:^1.4.0":
   version: 1.6.0
   resolution: "uint8array-extras@npm:1.6.0"
   checksum: 10c0/d53177c025ebea31af1e445abd474027b66341a56f207f352a5a486aa1d492e228bbc883dc4a51ea8358bb88d60a019351e20a92dd17c2ef8326e29fbad57127
@@ -2594,13 +2551,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"whatsapp-rust-bridge@npm:0.5.4":
-  version: 0.5.4
-  resolution: "whatsapp-rust-bridge@npm:0.5.4"
-  checksum: 10c0/bcf13eb0b933a19e701fad2666926d25442e24b59599412e59f283e321402869e846adb64e4d10f01674f871ad339bef1ba55649beeedba898de034fee651600
-  languageName: node
-  linkType: hard
-
 "which@npm:^2.0.1":
   version: 2.0.2
   resolution: "which@npm:2.0.2"
@@ -2612,13 +2562,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"win-guid@npm:^0.2.1":
-  version: 0.2.1
-  resolution: "win-guid@npm:0.2.1"
-  checksum: 10c0/4ef31b8553f9f6c775f71f8cda399b6089444657c8dec9cf3ffb4c4f074fb6a11806d7e7bcc4a1fa92015bcb54f1085ae860e9b9a9dca83129bdb3cd90f8c54a
-  languageName: node
-  linkType: hard
-
 "word-wrap@npm:^1.2.5":
   version: 1.2.5
   resolution: "word-wrap@npm:1.2.5"
@@ -2626,9 +2569,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:^8.13.0":
-  version: 8.23.0
-  resolution: "ws@npm:8.23.0"
+"ws@npm:^8.21.0":
+  version: 8.23.2
+  resolution: "ws@npm:8.23.2"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ">=5.0.2"
@@ -2637,7 +2580,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10c0/1de9b70701c03cdb1b22abd17a1488dc6d22b4dc36a8c32b173d955356ea3634e78aea8ec734a78201dbb34f5a402d9603df32ef267bd477228cd54ae158e2f8
+  checksum: 10c0/ed6dbe8af82a68ee3cd4229ad39cd2f292543e179d0625cdb937bcc7aa9ac1978c03379c62656ed1e70c9034ad87daa839b2e2bc835bf3249ec16800addf084e
   languageName: node
   linkType: hard
 
