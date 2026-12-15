@@ -19,10 +19,23 @@ updates:
 
     # baileys, jimp and @companion-module/base decide whether the module still
     # works, so each gets its own pull request. Everything else only builds it and
-    # can arrive in one.
+    # can arrive in one -- but only its minor and patch releases. A major belongs
+    # in its own pull request rather than holding five harmless updates behind it.
     groups:
       dev-dependencies:
         dependency-type: development
+        update-types:
+          - minor
+          - patch
+
+    ignore:
+      # typescript-eslint refuses to load against TypeScript 7, so the lint step
+      # fails outright. Minor and patch releases of TypeScript 6 still come
+      # through. Drop this once typescript-eslint supports 7.
+      # https://github.com/typescript-eslint/typescript-eslint/issues/10940
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
 
     open-pull-requests-limit: 5
 
