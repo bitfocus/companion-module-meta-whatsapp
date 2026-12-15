@@ -3,10 +3,11 @@ import type { WABrowserDescription, WASocket, WAVersion } from 'baileys'
 import { createAuthStore, type AuthStore } from './auth-state.js'
 import { prepareDocument } from './document.js'
 import { describeImage, loadImage, type ImageDescription } from './image.js'
+import { describeIncoming, type IncomingMessage } from './incoming.js'
 import { jidToDigits, toRecipientJid } from './jid.js'
 import { createBaileysLogger, type LogLevel } from './log.js'
 
-export type { LogLevel }
+export type { IncomingMessage, LogLevel }
 
 // WhatsApp refuses browser descriptors it does not recognise, so this uses one
 // Baileys ships rather than an invented name.
@@ -30,6 +31,7 @@ export interface WhatsAppClientEvents {
 	onPhaseChange(phase: ConnectionPhase, detail: string): void
 	onGroupsChanged(groups: WhatsAppGroup[]): void
 	onPairingCode(code: string): void
+	onMessageReceived(message: IncomingMessage): void
 	onCredentialsChanged(serialized: string): void
 	/** The session ended for good; stored credentials are now worthless. */
 	onSessionReset(): void
@@ -218,6 +220,15 @@ export class WhatsAppClient {
 				if (update.qr) this.#requestPairingCode()
 				if (update.connection === 'open') this.#handleOpened()
 				if (update.connection === 'close') this.#handleClosed(update.lastDisconnect?.error)
+			})
+			socket.ev.on('messages.upsert', ({ messages, type }) => {
+				// `append` is the history being filled in, not something that just arrived.
+				if (type !== 'notify') return
+
+				for (const message of messages) {
+					const incoming = describeIncoming(message)
+					if (incoming) this.#events.onMessageReceived(incoming)
+				}
 			})
 		} finally {
 			this.#opening = false

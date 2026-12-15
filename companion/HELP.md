@@ -96,6 +96,45 @@ stored credentials. The next connect starts a fresh pairing.
 | `messages_sent`     | Messages handed to WhatsApp since the connection started |
 | `last_error`        | The most recent send failure                             |
 
+## Receiving messages
+
+Every message the account receives updates this set of variables. Images, documents
+and the rest are reported too, but only their caption is read; the file itself is not
+downloaded.
+
+| Variable             | Contents                                                                        |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `last_message_from`  | The sender's number in international digits                                     |
+| `last_message_text`  | The text, or the caption of an image or document; empty when there is neither   |
+| `last_message_group` | The group it arrived in, empty for a direct message                             |
+| `last_message_type`  | `text`, `image`, `document`, `audio`, `video`, `sticker`, `contact`, `location` |
+| `last_message_at`    | When it arrived, as `2026-12-15 14:32:05` in the Companion machine's time zone  |
+| `messages_received`  | Messages received since the connection started                                  |
+
+### Acting on a message
+
+Companion does this with a trigger, under Triggers in the sidebar:
+
+1. Add a trigger, give it a name and leave it disabled for now.
+2. As its event, choose **On variable change** and point it at `messages_received`.
+3. Add actions. The variables above can be used inside them, so an action can quote
+   the text or reply to the sender.
+4. Enable the trigger.
+
+**Use `messages_received` as the event, not one of the others.** It counts up on every
+message, while the rest keep their value when the same text arrives from the same
+person twice — and a trigger does not fire on a variable that did not change.
+
+To act on only some messages, add a condition to the trigger. A check on
+`last_message_from` limits it to one sender, and one on `last_message_group` to a
+single group, or to direct messages when it is empty.
+
+A group is reported by its id, which is also what the Send actions take as a recipient,
+so a reply to the group it came from needs no lookup.
+
+The account stays invisible while it listens: nothing is marked as read, so messages
+still show as unread on the phone and the sender sees no read receipt.
+
 ## When something does not work
 
 **The phase stays `connecting`.** The module retries on its own with a growing delay, up

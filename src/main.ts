@@ -12,7 +12,13 @@ import { UpdatePresets } from './presets.js'
 import { RepeatGuard } from './repeat-guard.js'
 import { UpgradeScripts } from './upgrades.js'
 import { InitialVariableValues, UpdateVariableDefinitions, type VariablesSchema } from './variables.js'
-import { WhatsAppClient, type ConnectionPhase, type LogLevel, type WhatsAppGroup } from './whatsapp/client.js'
+import {
+	WhatsAppClient,
+	type ConnectionPhase,
+	type IncomingMessage,
+	type LogLevel,
+	type WhatsAppGroup,
+} from './whatsapp/client.js'
 import { toInternationalDigits } from './whatsapp/jid.js'
 
 export { UpgradeScripts }
@@ -43,6 +49,7 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 	}
 	#client: WhatsAppClient | undefined
 	#messagesSent = 0
+	#messagesReceived = 0
 	#groups: WhatsAppGroup[] = []
 	readonly #repeats = new RepeatGuard()
 
@@ -187,6 +194,7 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 				onPhaseChange: (phase, detail) => this.#handlePhaseChange(phase, detail),
 				onGroupsChanged: (groups) => this.#setGroups(groups),
 				onPairingCode: (code) => this.#handlePairingCode(code),
+				onMessageReceived: (message) => this.#handleIncoming(message),
 				onCredentialsChanged: (serialized) => this.saveConfig(undefined, { authState: serialized }),
 				onSessionReset: () => this.saveConfig(undefined, {}),
 				onLog: (level: LogLevel, message: string) => this.log(level, message),
@@ -242,6 +250,23 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		UpdateActions(this)
 	}
 
+	/**
+	 * Every variable is written on every message, so `messages_received` is the one
+	 * to build a trigger on: the others keep their value when the same text arrives
+	 * twice, and a trigger on an unchanged variable does not fire.
+	 */
+	#handleIncoming(message: IncomingMessage): void {
+		this.#messagesReceived += 1
+		this.setVariableValues({
+			last_message_from: message.from,
+			last_message_text: message.text,
+			last_message_group: message.group ?? '',
+			last_message_type: message.kind,
+			last_message_at: formatTimestamp(message.at),
+			messages_received: this.#messagesReceived,
+		})
+	}
+
 	#handlePairingCode(code: string): void {
 		this.setVariableValues({ pairing_code: code })
 		this.log(
@@ -262,4 +287,14 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		this.log('error', `Send failed: ${reason}`)
 		this.setVariableValues({ last_error: reason })
 	}
+}
+
+/** Local time as `2026-12-15 14:32:05`, which stays readable on a button. */
+function formatTimestamp(at: Date): string {
+	const pad = (value: number): string => String(value).padStart(2, '0')
+
+	return (
+		`${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ` +
+		`${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
+	)
 }
