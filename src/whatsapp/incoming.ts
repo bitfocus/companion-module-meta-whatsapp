@@ -22,6 +22,11 @@ const KINDS: Partial<Record<keyof proto.IMessage, string>> = {
 export interface IncomingMessage {
 	/** Bare digits of whoever wrote it. */
 	from: string
+	/**
+	 * The name the sender set on their own WhatsApp profile, which is what WhatsApp
+	 * Web shows for anyone not in the address book. Empty when none was sent.
+	 */
+	fromName: string
 	/** The group this arrived in, or undefined for a direct message. */
 	group: string | undefined
 	/** The text or caption; empty for media that carries neither. */
@@ -49,6 +54,7 @@ export function describeIncoming(message: WAMessage): IncomingMessage | undefine
 
 	return {
 		from: author ? jidToDigits(author) : '',
+		fromName: message.pushName ?? '',
 		group: isGroup ? chat : undefined,
 		text: readText(content),
 		kind,

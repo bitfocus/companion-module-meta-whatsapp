@@ -102,14 +102,16 @@ Every message the account receives updates this set of variables. Images, docume
 and the rest are reported too, but only their caption is read; the file itself is not
 downloaded.
 
-| Variable             | Contents                                                                        |
-| -------------------- | ------------------------------------------------------------------------------- |
-| `last_message_from`  | The sender's number in international digits                                     |
-| `last_message_text`  | The text, or the caption of an image or document; empty when there is neither   |
-| `last_message_group` | The group it arrived in, empty for a direct message                             |
-| `last_message_type`  | `text`, `image`, `document`, `audio`, `video`, `sticker`, `contact`, `location` |
-| `last_message_at`    | When it arrived, as `2026-12-15 14:32:05` in the Companion machine's time zone  |
-| `messages_received`  | Messages received since the connection started                                  |
+| Variable                  | Contents                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `last_message_from`       | The sender's number in international digits                                     |
+| `last_message_from_name`  | That sender's name, falling back to the number when they set none               |
+| `last_message_text`       | The text, or the caption of an image or document; empty when there is neither   |
+| `last_message_group`      | The group it arrived in, empty for a direct message                             |
+| `last_message_group_name` | That group's name, falling back to its id; empty for a direct message           |
+| `last_message_type`       | `text`, `image`, `document`, `audio`, `video`, `sticker`, `contact`, `location` |
+| `last_message_at`         | When it arrived, as `2026-12-15 14:32:05` in the Companion machine's time zone  |
+| `messages_received`       | Messages received since the connection started                                  |
 
 ### Acting on a message
 
@@ -129,8 +131,19 @@ To act on only some messages, add a condition to the trigger. A check on
 `last_message_from` limits it to one sender, and one on `last_message_group` to a
 single group, or to direct messages when it is empty.
 
-A group is reported by its id, which is also what the Send actions take as a recipient,
-so a reply to the group it came from needs no lookup.
+### Names
+
+`last_message_from_name` is the name the sender chose on their own profile, which is
+what WhatsApp Web shows for anyone not in the address book. It is not the name you may
+have saved for them.
+
+`last_message_group_name` comes from the group list the connection reads on connect, so
+a group created since then is not in it until the Refresh groups action has run.
+
+Neither is ever blank when there is something to show: a sender who set no name is
+reported by number, and a group whose name is not known yet by its id. So the name
+variables are the ones to put on a button, while `last_message_from` and
+`last_message_group` are the ones to feed back into a Send action as a recipient.
 
 The account stays invisible while it listens: nothing is marked as read, so messages
 still show as unread on the phone and the sender sees no read receipt.

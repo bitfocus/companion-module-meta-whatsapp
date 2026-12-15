@@ -259,12 +259,27 @@ export default class ModuleInstance extends InstanceBase<ModuleSchema> {
 		this.#messagesReceived += 1
 		this.setVariableValues({
 			last_message_from: message.from,
+			// Senders do not always set a name, and a group created since the last group
+			// list has none here either. The number and the id are always known, so they
+			// stand in rather than leaving a button blank.
+			last_message_from_name: message.fromName || message.from,
 			last_message_text: message.text,
 			last_message_group: message.group ?? '',
+			last_message_group_name: this.#groupName(message.group) || message.group || '',
 			last_message_type: message.kind,
 			last_message_at: formatTimestamp(message.at),
 			messages_received: this.#messagesReceived,
 		})
+	}
+
+	/**
+	 * The list is read on every connect, so this only comes up empty for a group
+	 * created since then. The Refresh groups action fetches it again.
+	 */
+	#groupName(id: string | undefined): string {
+		if (!id) return ''
+
+		return this.#groups.find((group) => group.id === id)?.subject ?? ''
 	}
 
 	#handlePairingCode(code: string): void {

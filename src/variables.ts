@@ -11,9 +11,13 @@ export type VariablesSchema = {
 	last_error: string
 	/** Digits of whoever sent the message that arrived last. */
 	last_message_from: string
+	/** The name that sender set on their own WhatsApp profile, empty when none was sent. */
+	last_message_from_name: string
 	last_message_text: string
 	/** The group it arrived in, empty for a direct message. */
 	last_message_group: string
+	/** That group's name, empty for a direct message or a group not in the list yet. */
+	last_message_group_name: string
 	/** `text`, `image`, `document`, `audio`, `video`, `sticker`, `contact` or `location`. */
 	last_message_type: string
 	/** Local time, as `2026-12-15 14:32:05`. */
@@ -30,8 +34,10 @@ export function UpdateVariableDefinitions(self: ModuleInstance): void {
 		messages_sent: { name: 'Messages sent' },
 		last_error: { name: 'Last error' },
 		last_message_from: { name: 'Last received: sender' },
+		last_message_from_name: { name: 'Last received: sender name' },
 		last_message_text: { name: 'Last received: text' },
 		last_message_group: { name: 'Last received: group' },
+		last_message_group_name: { name: 'Last received: group name' },
 		last_message_type: { name: 'Last received: type' },
 		last_message_at: { name: 'Last received: time' },
 		messages_received: { name: 'Messages received' },
@@ -48,8 +54,10 @@ export function InitialVariableValues(): VariablesSchema {
 		messages_sent: 0,
 		last_error: '',
 		last_message_from: '',
+		last_message_from_name: '',
 		last_message_text: '',
 		last_message_group: '',
+		last_message_group_name: '',
 		last_message_type: '',
 		last_message_at: '',
 		messages_received: 0,
