@@ -37,6 +37,16 @@ updates:
         update-types:
           - version-update:semver-major
 
+      # jimp 2 pulls in @jimp/jpeg-js, which declares its licence as
+      # "BSD-3-Clause AND Apache-2.0 AND IJG". The conjunction is what breaks it:
+      # Companion reads it as all three applying at once and refuses it against
+      # the GPL-3.0-only policy, so the module stops packaging altogether. The
+      # jimp 2 API itself is compatible, so drop this once that declaration uses
+      # OR, or once the decoder is licensed unambiguously.
+      - dependency-name: jimp
+        update-types:
+          - version-update:semver-major
+
     open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions
