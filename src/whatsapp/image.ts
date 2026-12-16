@@ -4,11 +4,14 @@
  * detect the one this module bundles, so they are prepared here instead.
  */
 
-import { readFile } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
 import { Jimp } from 'jimp'
 
 /** Guards against pulling an arbitrarily large file into Companion's memory. */
 const MAX_BYTES = 16 * 1024 * 1024
+
+/** Covers the whole download, so a server that stalls halfway is given up on too. */
+const DOWNLOAD_TIMEOUT_MS = 30_000
 
 /** Width of the preview. WhatsApp's own clients use a thumbnail of this order. */
 const THUMBNAIL_WIDTH = 72
@@ -32,8 +35,8 @@ export async function loadImage(source: string): Promise<LoadedImage> {
 	const trimmed = source.trim()
 	if (!trimmed) throw new Error('No image given')
 
-	const bytes = isHttpUrl(trimmed) ? await download(trimmed) : await readFile(trimmed)
-	assertSize(bytes, trimmed)
+	const stream = isHttpUrl(trimmed) ? await download(trimmed) : createReadStream(trimmed)
+	const bytes = await readLimited(stream, trimmed)
 
 	const mimetype = detectMimetype(bytes)
 	if (!mimetype) throw new Error(`"${trimmed}" is not a JPEG, PNG, GIF or WebP image`)
@@ -61,27 +64,33 @@ function isHttpUrl(source: string): boolean {
 	return source.startsWith('http://') || source.startsWith('https://')
 }
 
-async function download(url: string): Promise<Buffer> {
-	const response = await fetch(url)
+async function download(url: string): Promise<AsyncIterable<Uint8Array>> {
+	const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) })
 	if (!response.ok) throw new Error(`${url} answered ${response.status} ${response.statusText}`)
+	if (!response.body) throw new Error(`${url} sent no content`)
 
-	// Checked before reading the body, so an oversized file is never held in memory.
-	const announced = Number(response.headers.get('content-length'))
-	if (announced > MAX_BYTES) throw tooLarge(url, announced)
+	// Spares the download when the server already says the file is too large.
+	if (Number(response.headers.get('content-length')) > MAX_BYTES) throw tooLarge(url)
 
-	return Buffer.from(await response.arrayBuffer())
+	return response.body
 }
 
-function assertSize(bytes: Buffer, source: string): void {
-	if (bytes.byteLength > MAX_BYTES) throw tooLarge(source, bytes.byteLength)
+/** Counts while reading, because a server does not have to announce the size. */
+async function readLimited(stream: AsyncIterable<Uint8Array>, source: string): Promise<Buffer> {
+	const chunks: Uint8Array[] = []
+	let size = 0
+
+	for await (const chunk of stream) {
+		size += chunk.byteLength
+		if (size > MAX_BYTES) throw tooLarge(source)
+		chunks.push(chunk)
+	}
+
+	return Buffer.concat(chunks)
 }
 
-function tooLarge(source: string, bytes: number): Error {
-	return new Error(`"${source}" is ${toMegabytes(bytes)} MB, more than the ${toMegabytes(MAX_BYTES)} MB limit`)
-}
-
-function toMegabytes(bytes: number): string {
-	return (bytes / 1024 / 1024).toFixed(1)
+function tooLarge(source: string): Error {
+	return new Error(`"${source}" is larger than the ${MAX_BYTES / 1024 / 1024} MB limit`)
 }
 
 // Detected here because Baileys would otherwise label every image `image/jpeg`.

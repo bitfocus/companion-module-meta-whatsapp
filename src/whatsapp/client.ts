@@ -98,10 +98,13 @@ export class WhatsAppClient {
 	}
 
 	connect(): void {
-		if (this.#socket || this.#opening) return
-
+		// Reset even while opening, which takes back a disconnect() made in the meantime.
 		this.#stopping = false
-		void this.#openSocket()
+		if (this.#socket) return
+
+		this.#clearReconnectTimer()
+		if (this.#opening) this.#setPhase('connecting', 'Connecting')
+		else void this.#openSocket()
 	}
 
 	/** Closes the connection but keeps the credentials, so `connect()` can resume. */
@@ -112,9 +115,9 @@ export class WhatsAppClient {
 
 		const socket = this.#socket
 		this.#socket = undefined
-		if (socket) await endQuietly(socket)
-
+		// Before the await, so it cannot overwrite the phase of a connect() made meanwhile.
 		this.#setPhase('offline', 'Disconnected')
+		if (socket) await endQuietly(socket)
 	}
 
 	/** Unlinks the device and discards the credentials; the next connect pairs again. */
@@ -217,6 +220,9 @@ export class WhatsAppClient {
 
 			socket.ev.on('creds.update', () => this.#schedulePersist())
 			socket.ev.on('connection.update', (update) => {
+				// A socket reports its close late, when a new one may already be in place.
+				if (this.#socket !== socket) return
+
 				if (update.qr) this.#requestPairingCode()
 				if (update.connection === 'open') this.#handleOpened()
 				if (update.connection === 'close') this.#handleClosed(update.lastDisconnect?.error)
